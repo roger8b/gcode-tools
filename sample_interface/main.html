@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>GCode Tools II</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet"/>
+<style type="text/tailwindcss">
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #f8fafc;}
+    </style>
+</head>
+<body class="text-gray-700">
+<header class="bg-white shadow-sm">
+<div class="container mx-auto px-6 py-4 flex justify-between items-center">
+<h1 class="text-2xl font-bold text-slate-800">GCode Tools II</h1>
+<div class="flex items-center space-x-4">
+<button class="flex items-center text-slate-600 hover:text-slate-900">
+<span class="material-icons">settings</span>
+</button>
+</div>
+</div>
+</header>
+<main class="container mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
+<aside class="lg:col-span-1 bg-white p-6 rounded-xl shadow-sm">
+<h2 class="text-xl font-semibold text-slate-800 mb-4">Visualizador 3D de G-code</h2>
+<p class="text-slate-600 mb-6">Selecione o arquivo</p>
+<div class="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
+<div class="flex items-center">
+<input checked="" class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_03_gradiente_velocidade" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_03_gradiente_velocidade">gcode/03_gradiente_velocidade_..._07-09-2025__10-40-17.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_03_relevo_lento" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_03_relevo_lento">gcode/03_relevo_lento__07-09-2025__10-40-17.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_03_textura_velocidade" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_03_textura_velocidade">gcode/03_textura_velocidade_..._07-09-2025__10-40-17.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_03_detalhes_finos" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_03_detalhes_finos">gcode/03_detalhes_finos__07-09-2025__10-40-17.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_03_velocidade_rapida" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_03_velocidade_rapida">gcode/03_velocidade_rapida__07-09-2025__10-40-17.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_03_velocidade_normal_1" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_03_velocidade_normal_1">gcode/03_velocidade_normal__07-09-2025__10-40-17.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_03_velocidade_normal_2" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_03_velocidade_normal_2">gcode/03_velocidade_normal__07-09-2025__10-39-31.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_03_velocidade_normal_3" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_03_velocidade_normal_3">gcode/03_velocidade_normal__07-09-2025__10-39-18.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_02_formas_multiplas" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_02_formas_multiplas">gcode/02_formas_multiplas__06-09-2025__22-56-12.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_02_retangulo" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_02_retangulo">gcode/02_retangulo__06-09-2025__22-56-12.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_02_quadrado" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_02_quadrado">gcode/02_quadrado__06-09-2025__22-56-12.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_02_linha_reta" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_02_linha_reta">gcode/02_linha_reta__06-09-2025__22-56-12.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_02_pontos_basicos" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_02_pontos_basicos">gcode/02_pontos_basicos__06-09-2025__22-56-12.gcode</label>
+</div>
+<div class="flex items-center">
+<input class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="gcode_teste_configuracao_fisum" name="gcode_file" type="radio"/>
+<label class="ml-3 block text-sm font-medium text-slate-700" for="gcode_teste_configuracao_fisum">gcode/teste_configuracao_fisum__06-09-2025__22-41-14.gcode</label>
+</div>
+</div>
+</aside>
+<section class="lg:col-span-2 space-y-8">
+<div class="bg-white p-6 rounded-xl shadow-sm">
+<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6">
+<div class="flex-grow">
+</div>
+<div class="flex space-x-2 mt-4 sm:mt-0">
+<button class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2 px-4 rounded-lg flex items-center">
+<span class="material-icons mr-2">refresh</span>
+                            Atualizar
+                        </button>
+<button class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-4 rounded-lg flex items-center">
+<span class="material-icons mr-2">send</span>
+                            Enviar
+                        </button>
+<button class="bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-4 rounded-lg flex items-center">
+<span class="material-icons mr-2">play_arrow</span>
+                            Enviar e Iniciar
+                        </button>
+</div>
+</div>
+<div class="bg-slate-100 p-4 rounded-lg">
+<h4 class="font-mono text-sm text-slate-800 mb-4">gcode/03_gradiente_velocidade_..._07-09-2025__10-40-17.gcode</h4>
+<div class="relative h-96">
+<img alt="Gráfico de visualização do G-code" class="w-full h-full object-contain" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAwV7n6Ejdp-1NpmbAVtnmS1fxrsv-ATL4kS9UxQ0OOAcwVWHogtgHykfs3JtRBxQ2VAD6_A-114cuMf-f9zkl3ylkLvcIh1QUZfW1HM9vkbVe4-tyHOqLMXk3zv6EZkoTvqFAyc_Y4LmVGjMqVww9p3eM5pTRi8MJzOtq4QE1unvr3CeM9NBIWkKaSIg2a_DHRx9vLMXO9COWQV7MfpkIeIkH6HMVCxO6THnN1cUYI4M4b9nna9tRRevYfsDokCy9ZHSgY2znD8VPg"/>
+</div>
+<div class="mt-4 flex flex-wrap gap-2">
+<div class="bg-sky-100 text-sky-800 text-sm font-medium mr-2 px-2.5 py-0.5 rounded-full">Extrusão: 5.4m</div>
+<div class="bg-amber-100 text-amber-800 text-sm font-medium mr-2 px-2.5 py-0.5 rounded-full">Travel: 1.2m</div>
+<div class="bg-emerald-100 text-emerald-800 text-sm font-medium mr-2 px-2.5 py-0.5 rounded-full">Camadas (est.): 10</div>
+<div class="bg-violet-100 text-violet-800 text-sm font-medium mr-2 px-2.5 py-0.5 rounded-full">Vel min: 20mm/s</div>
+<div class="bg-rose-100 text-rose-800 text-sm font-medium mr-2 px-2.5 py-0.5 rounded-full">Vel max: 150mm/s</div>
+</div>
+</div>
+</div>
+</section>
+</main>
+
+</body></html>

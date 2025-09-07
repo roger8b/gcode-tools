@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GCode Tools</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <style>
+      body { font-family: 'Roboto', sans-serif; background-color: #f8fafc; }
+    </style>
+  </head>
+  <body class="text-gray-700">
+    <header class="bg-white shadow-sm">
+      <div class="container mx-auto px-6 py-4 flex justify-between items-center">
+        <h1 class="text-2xl font-bold text-slate-800">GCode Tools</h1>
+        <div class="flex items-center space-x-2">
+          <button id="btnOpenConfig" class="flex items-center text-slate-600 hover:text-slate-900">
+            <span class="material-icons">settings</span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="container mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <aside class="lg:col-span-1 bg-white p-6 rounded-xl shadow-sm">
+        <h2 class="text-xl font-semibold text-slate-800 mb-1">Visualizador 3D de G-code</h2>
+        <p class="text-slate-600 mb-4">Selecione o arquivo</p>
+        <div id="fileList" class="space-y-3 max-h-[60vh] overflow-y-auto pr-2"></div>
+      </aside>
+      <section class="lg:col-span-2 space-y-8">
+        <div class="bg-white p-6 rounded-xl shadow-sm">
+          <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4">
+            <div class="flex-grow"></div>
+            <div class="flex space-x-2 mt-4 sm:mt-0">
+              <button id="btnRefresh" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2 px-4 rounded-lg flex items-center">
+                <span class="material-icons mr-2">refresh</span>
+                Atualizar
+              </button>
+              <button id="btnSend" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-4 rounded-lg flex items-center">
+                <span class="material-icons mr-2">send</span>
+                Enviar
+              </button>
+              <button id="btnSendStart" class="bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-4 rounded-lg flex items-center">
+                <span class="material-icons mr-2">play_arrow</span>
+                Enviar e Iniciar
+              </button>
+            </div>
+          </div>
+          <div class="bg-slate-100 p-4 rounded-lg">
+            <h4 id="selectedName" class="font-mono text-sm text-slate-800 mb-2"></h4>
+            <div id="fileMeta" class="mb-2 flex flex-wrap gap-2"></div>
+            <div id="plot3d" class="relative"></div>
+            <div id="chips" class="mt-4 flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Modal Container -->
+    <div id="modalRoot"></div>
+    <!-- Toasts -->
+    <div id="toastRoot" class="space-y-2" style="position:fixed; right:1rem; top:1rem; z-index:70;"></div>
+
+    <script>
+      let currentPath = null;
+
+      async function fetchJSON(url, opts) {
+        const res = await fetch(url, opts);
+        if (!res.ok) throw new Error(await res.text());
+        return await res.json();
+      }
+
+      function labelOf(p) {
+        try { const u=new URL('file://'+p); const parts=u.pathname.split('/'); return parts[parts.length-2]+"/"+parts[parts.length-1]; } catch(e){ return p; }
+      }
+
+      async function loadFiles() {
+        const { files } = await fetchJSON('/api/files');
+        const list = document.getElementById('fileList');
+        list.innerHTML = '';
+        files.forEach((f, idx) => {
+          const id = 'f_'+idx;
+          const div = document.createElement('div');
+          div.className = 'flex items-center';
+          div.innerHTML = `
+            <input ${idx===0?'checked':''} class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="${id}" name="gcode_file" type="radio" />
+            <label class="ml-3 block text-sm font-medium text-slate-700 truncate" for="${id}">${f.label}</label>
+          `;
+          list.appendChild(div);
+          div.querySelector('input').addEventListener('change', () => selectFile(f.path, f.label));
+          if (idx===0) { currentPath = f.path; document.getElementById('selectedName').textContent = f.label; }
+        });
+        if (files.length>0) await renderCurrent();
+      }
+
+      const TURBO = ['#30123b','#4145ab','#2a9df4','#22c7d5','#5df25b','#a8f542','#f9f871','#f9a23f','#ed6925','#d12a1b'];
+
+      function bytesToSize(bytes){ if (bytes===0) return '0 B'; const k=1024; const sizes=['B','KB','MB','GB']; const i=Math.floor(Math.log(bytes)/Math.log(k)); return parseFloat((bytes/Math.pow(k,i)).toFixed(1))+' '+sizes[i]; }
+      function formatMtime(ts){ const d=new Date(ts*1000); return d.toLocaleString(); }
+
+      async function renderCurrent() {
+        if (!currentPath) return;
+        try {
+          const data = await fetchJSON(`/api/segments?path=${encodeURIComponent(currentPath)}`);
+          // Build traces
+          const traces = [];
+          if (data.travel.x.length) {
+            traces.push({ x:data.travel.x, y:data.travel.y, z:data.travel.z, mode:'lines', type:'scatter3d', name:'Travel', line:{color:'rgba(120,120,120,0.35)', width:1} });
+          }
+          const nb = 10;
+          for (let i=0;i<nb;i++) {
+            const bin = (data.bins && (data.bins[String(i)] || data.bins[i])) || null;
+            if (bin && bin.x && bin.x.length) {
+              const color = TURBO[Math.min(TURBO.length-1, i)];
+              let name = `Extrusão ${i+1}`;
+              if (data.bin_edges && data.bin_edges[i]) {
+                const [a,b] = data.bin_edges[i];
+                name = `Extrusão ${a.toFixed(1)}–${b.toFixed(1)} mm/s`;
+              }
+              traces.push({ x:bin.x, y:bin.y, z:bin.z, mode:'lines', type:'scatter3d', name, line:{color, width:3} });
+            }
+          }
+          if (data.bins && (data.bins['-1'] || data.bins[-1])) {
+            const b = data.bins['-1'] || data.bins[-1];
+            if (b && b.x && b.x.length) {
+              traces.push({ x:b.x, y:b.y, z:b.z, mode:'lines', type:'scatter3d', name:'Extrusão (sem F)', line:{color:'#1f77b4', width:3} });
+            }
+          }
+          const container = document.getElementById('plot3d');
+          const height = Math.max(360, Math.floor(window.innerHeight * 0.6));
+          container.style.height = height + 'px';
+          const layout = {
+            scene:{ aspectmode:'data' },
+            margin:{l:0,r:0,t:40,b:0},
+            height,
+            legend:{orientation:'h', x:0, y:1.12, xanchor:'left', yanchor:'bottom', itemsizing:'trace'}
+          };
+          Plotly.newPlot('plot3d', traces, layout, {displaylogo:false, responsive:true});
+          window.addEventListener('resize', ()=>{
+            const h = Math.max(320, Math.floor(window.innerHeight*0.6));
+            container.style.height = h + 'px';
+            Plotly.relayout('plot3d', {height:h});
+            Plotly.Plots.resize('plot3d');
+          }, { passive:true });
+
+          // File meta tags
+          const meta = document.getElementById('fileMeta');
+          meta.innerHTML = '';
+          if (data.file) {
+            const s = document.createElement('div'); s.className='bg-slate-200 text-slate-800 text-xs font-medium px-2.5 py-0.5 rounded-full'; s.textContent = `Tamanho: ${bytesToSize(data.file.size||0)}`;
+            const m = document.createElement('div'); m.className='bg-slate-200 text-slate-800 text-xs font-medium px-2.5 py-0.5 rounded-full'; m.textContent = `Modificado: ${formatMtime(data.file.mtime||0)}`;
+            const n = document.createElement('div'); n.className='bg-slate-200 text-slate-800 text-xs font-medium px-2.5 py-0.5 rounded-full'; n.textContent = `Segmentos: ${data.stats && data.stats.segments?data.stats.segments:0}`;
+            meta.append(s,m,n);
+          }
+
+          // Chips de impressão (dentro do try para usar 'data')
+          const chips = document.getElementById('chips');
+          chips.innerHTML = '';
+          const stats = data.stats || {};
+          const exM = (typeof stats.extrusion_m === 'number' && isFinite(stats.extrusion_m)) ? stats.extrusion_m : 0;
+          const trM = (typeof stats.travel_m === 'number' && isFinite(stats.travel_m)) ? stats.travel_m : 0;
+          const layers = (typeof stats.layers === 'number' && isFinite(stats.layers)) ? stats.layers : 0;
+          const vmin = (typeof stats.vmin === 'number' && isFinite(stats.vmin)) ? stats.vmin : null;
+          const vmax = (typeof stats.vmax === 'number' && isFinite(stats.vmax)) ? stats.vmax : null;
+          function chip(cls, text){ const d=document.createElement('div'); d.className=cls; d.textContent=text; return d; }
+          chips.appendChild(chip('bg-sky-100 text-sky-800 text-sm font-medium mr-2 px-2.5 py-0.5 rounded-full', `Extrusão: ${exM.toFixed(1)}m`));
+          chips.appendChild(chip('bg-amber-100 text-amber-800 text-sm font-medium mr-2 px-2.5 py-0.5 rounded-full', `Travel: ${trM.toFixed(1)}m`));
+          chips.appendChild(chip('bg-emerald-100 text-emerald-800 text-sm font-medium mr-2 px-2.5 py-0.5 rounded-full', `Camadas (est.): ${layers}`));
+          chips.appendChild(chip('bg-violet-100 text-violet-800 text-sm font-medium mr-2 px-2.5 py-0.5 rounded-full', `Vel min: ${vmin!=null?vmin.toFixed(1)+'mm/s':'—'}`));
+          chips.appendChild(chip('bg-rose-100 text-rose-800 text-sm font-medium mr-2 px-2.5 py-0.5 rounded-full', `Vel max: ${vmax!=null?vmax.toFixed(1)+'mm/s':'—'}`));
+        } catch (e) {
+          console.error(e);
+          const plot = document.getElementById('plot3d');
+          plot.innerHTML = '<div class="text-sm text-red-600">Falha ao carregar visualização.</div>';
+        }
+      }
+
+      async function selectFile(path, label) {
+        currentPath = path;
+        document.getElementById('selectedName').textContent = label;
+        await renderCurrent();
+      }
+
+      // Toast utility
+      function showToast(message, variant='info'){
+        const root = document.getElementById('toastRoot');
+        const el = document.createElement('div');
+        const base = 'rounded-md shadow px-3 py-2 text-sm text-white transition-opacity duration-200';
+        const map = { info:'bg-slate-800', success:'bg-emerald-600', error:'bg-rose-600', warn:'bg-amber-600' };
+        el.className = `${map[variant]||map.info} ${base}`;
+        el.style.opacity = 0;
+        el.textContent = message;
+        root.appendChild(el);
+        requestAnimationFrame(()=>{ el.style.opacity = 1; });
+        setTimeout(()=>{
+          el.style.opacity = 0;
+          setTimeout(()=> el.remove(), 220);
+        }, 3000);
+      }
+
+      document.getElementById('btnRefresh').addEventListener('click', loadFiles);
+      async function ensureKlipperOrOpen() {
+        try {
+          const cfg = await fetchJSON('/api/config');
+          if (!cfg.klipper_url) {
+            showToast('Defina o endereço do Moonraker nas Configurações.', 'warn');
+            const html = await fetch('/config_popup').then(r=>r.text());
+            const root = document.getElementById('modalRoot');
+            root.innerHTML = html;
+            bindConfigUI();
+            return false;
+          }
+          return true;
+        } catch (e) {
+          console.error(e);
+          showToast('Falha ao verificar configurações do Klipper.', 'error');
+          return false;
+        }
+      }
+
+      document.getElementById('btnSend').addEventListener('click', async () => {
+        if (!currentPath) return;
+        if (!(await ensureKlipperOrOpen())) return;
+        const btn = document.getElementById('btnSend');
+        btn.disabled = true;
+        try {
+          await fetchJSON('/api/send', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ path: currentPath, start:false }) });
+          showToast('Arquivo enviado.', 'success');
+        } catch (e) {
+          console.error(e);
+          showToast('Erro ao enviar: '+ e, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      document.getElementById('btnSendStart').addEventListener('click', async () => {
+        if (!currentPath) return;
+        if (!(await ensureKlipperOrOpen())) return;
+        const btn = document.getElementById('btnSendStart');
+        btn.disabled = true;
+        try {
+          await fetchJSON('/api/send', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ path: currentPath, start:true }) });
+          showToast('Arquivo enviado e impressão iniciada.', 'success');
+        } catch (e) {
+          console.error(e);
+          showToast('Erro ao enviar/iniciar: '+ e, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      // Config modal
+      document.getElementById('btnOpenConfig').addEventListener('click', async () => {
+        const html = await fetch('/config_popup').then(r=>r.text());
+        const root = document.getElementById('modalRoot');
+        root.innerHTML = html;
+        bindConfigUI();
+      });
+
+      function closeModal() { document.getElementById('modalRoot').innerHTML=''; }
+
+      async function bindConfigUI() {
+        const btnTop = document.getElementById('cfgCloseTop');
+        const btnBottom = document.getElementById('cfgCloseBottom');
+        const backdrop = document.getElementById('cfgBackdrop');
+        if (btnTop) btnTop.addEventListener('click', closeModal);
+        if (btnBottom) btnBottom.addEventListener('click', closeModal);
+        if (backdrop) backdrop.addEventListener('click', closeModal);
+        // ESC para fechar
+        const onKey = (e) => { if (e.key === 'Escape') { closeModal(); window.removeEventListener('keydown', onKey); } };
+        window.addEventListener('keydown', onKey);
+
+        // Load folders
+        const data = await fetchJSON('/api/folders');
+        const list = document.getElementById('dirList');
+        list.innerHTML = '';
+        data.folders.forEach(item => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2';
+          row.innerHTML = `
+            <div class="flex items-center gap-2">
+              <input type="checkbox" ${item.enabled?'checked':''} class="h-4 w-4" />
+              <span class="text-sm">${item.path}</span>
+            </div>
+            <button class="text-white bg-red-500 hover:bg-red-600 rounded px-2 py-1 text-sm">Remover</button>
+          `;
+          const chk = row.querySelector('input');
+          chk.addEventListener('change', async ()=>{
+            await fetchJSON('/api/folders/toggle', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({path:item.path, enabled:chk.checked})});
+          });
+          row.querySelector('button').addEventListener('click', async()=>{
+            await fetchJSON('/api/folders', {method:'DELETE', headers:{'Content-Type':'application/json'}, body: JSON.stringify({path:item.path})});
+            row.remove();
+          });
+          list.appendChild(row);
+        });
+
+        document.getElementById('btnAddDir').addEventListener('click', async()=>{
+          const v = document.getElementById('inpDir').value.trim();
+          if (!v) return;
+          await fetchJSON('/api/folders', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({path:v})});
+          await bindConfigUI();
+        });
+
+        // Klipper
+        const cfg = await fetchJSON('/api/config');
+        document.getElementById('inpKlipperUrl').value = cfg.klipper_url || '';
+        document.getElementById('inpKlipperKey').value = '';
+        document.getElementById('btnSaveKlipper').addEventListener('click', async()=>{
+          const url = document.getElementById('inpKlipperUrl').value.trim();
+          const key = document.getElementById('inpKlipperKey').value.trim();
+          await fetchJSON('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({klipper_url:url, klipper_api_key:key})});
+          if (window.showToast) showToast('Configurações salvas.', 'success');
+        });
+      }
+
+      // Init
+      loadFiles();
+    </script>
+  </body>
+</html>

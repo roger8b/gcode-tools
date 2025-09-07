@@ -1,0 +1,38 @@
+<div id="cfgBackdrop" class="fixed inset-0 bg-black/50" style="z-index:40;"></div>
+<div class="fixed inset-0 flex items-start justify-center p-6" style="z-index:60;">
+  <div class="bg-white rounded-xl w-[min(960px,96vw)] max-h-[90vh] overflow-auto shadow-xl">
+    <div class="flex items-center justify-between border-b px-5 py-3">
+      <div class="text-[22px] font-bold text-slate-900">Configurações</div>
+      <button id="cfgCloseTop" class="text-slate-700 hover:text-black">Fechar</button>
+    </div>
+    <div class="p-5">
+      <h2 class="text-lg font-semibold text-slate-900 mb-2">Gerenciamento de Diretórios</h2>
+      <div class="flex gap-3 items-end mb-4">
+        <label class="flex-1">
+          <div class="text-sm font-medium text-slate-800 mb-1">Caminho do Diretório G-code</div>
+          <input id="inpDir" class="form-input w-full" placeholder="/caminho/para/gcode" />
+        </label>
+        <button id="btnAddDir" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg">Adicionar</button>
+      </div>
+      <div id="dirList" class="space-y-2"></div>
+
+      <hr class="my-6" />
+      <h2 class="text-lg font-semibold text-slate-900 mb-2">Klipper (Moonraker)</h2>
+      <div class="flex gap-3 items-end mb-4">
+        <label class="flex-1">
+          <div class="text-sm font-medium text-slate-800 mb-1">Endereço (Moonraker)</div>
+          <input id="inpKlipperUrl" class="form-input w-full" placeholder="http://192.168.0.122:4040" />
+        </label>
+        <label class="flex-1">
+          <div class="text-sm font-medium text-slate-800 mb-1">API Key (opcional)</div>
+          <input id="inpKlipperKey" class="form-input w-full" type="password" placeholder="" />
+        </label>
+        <button id="btnSaveKlipper" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg">Salvar</button>
+      </div>
+
+      <div class="flex justify-end mt-4">
+        <button id="cfgCloseBottom" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 rounded-lg">Fechar</button>
+      </div>
+    </div>
+  </div>
+</div>

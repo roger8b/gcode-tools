@@ -1,0 +1,23 @@
+[project]
+name = "gcode-tools"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "roger8b", email = "roger.8b@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.115.0",
+    "jinja2==3.1.4",
+    "requests==2.32.3",
+    "uvicorn[standard]==0.30.6",
+]
+
+[project.scripts]
+gcode-tools = "gcode_tools:main"
+gcode-tools-web = "gcode_tools.web_app:main"
+
+[build-system]
+requires = ["uv_build>=0.8.8,<0.9.0"]
+build-backend = "uv_build"
