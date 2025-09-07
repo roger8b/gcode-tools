@@ -162,16 +162,31 @@ def api_files():
     return {"files": out}
 
 
+_SEG_CACHE: dict = {}
+
+
 @app.get("/api/segments")
-def api_segments(path: str):
+def api_segments(path: str, decimate: int = 1, travel: int = 1, max_layers: int | None = None):
     p = Path(path)
     if not p.exists():
         raise HTTPException(404, "arquivo não encontrado")
+    st = p.stat()
+    key = (str(p), st.st_mtime, int(decimate), int(travel), int(max_layers) if max_layers is not None else None)
+    if key in _SEG_CACHE:
+        return _SEG_CACHE[key]
+
     segments = parse_gcode(p)
     # Build travel and binned extrusion traces
     travel = {"x": [], "y": [], "z": []}
     bins = {}
     import math
+    # Optional layer limiting
+    if max_layers is not None and max_layers > 0:
+        zs_sorted = sorted(set(round(v, 3) for s in segments for v in (s.z0, s.z1)))
+        if len(zs_sorted) > max_layers:
+            z_threshold = zs_sorted[max_layers - 1]
+            segments = [s for s in segments if max(s.z0, s.z1) <= z_threshold]
+
     speeds = [((s.f or 0) / 60.0) for s in segments if s.extrude and s.f]
     vmin = min(speeds) if speeds else 0.0
     vmax = max(speeds) if speeds else 1.0
@@ -187,7 +202,12 @@ def api_segments(path: str):
         k = int(t * nb)
         return nb - 1 if k == nb else max(0, min(nb - 1, k))
 
+    step = max(1, int(decimate))
+    i_seg = 0
     for s in segments:
+        i_seg += 1
+        if step > 1 and (i_seg % step):
+            continue
         if s.extrude and s.f and s.f > 0:
             mm_s = s.f / 60.0
             i = idx(mm_s)
@@ -203,13 +223,14 @@ def api_segments(path: str):
             bins[-1]["y"].extend([s.y0, s.y1, None])
             bins[-1]["z"].extend([s.z0, s.z1, None])
         else:
+            if not travel:
+                continue
             travel["x"].extend([s.x0, s.x1, None])
             travel["y"].extend([s.y0, s.y1, None])
             travel["z"].extend([s.z0, s.z1, None])
 
     stats = _stats_from_segments(segments)
-    st = p.stat()
-    return {
+    resp = {
         "travel": travel,
         "bins": bins,
         "bin_edges": edges,
@@ -224,6 +245,8 @@ def api_segments(path: str):
             "mtime": st.st_mtime,
         },
     }
+    _SEG_CACHE[key] = resp
+    return resp
 
 
 @app.post("/api/send")

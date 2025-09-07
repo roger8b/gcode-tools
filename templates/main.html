@@ -33,7 +33,23 @@
         <div class="bg-white p-6 rounded-xl shadow-sm">
           <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4">
             <div class="flex-grow"></div>
-            <div class="flex space-x-2 mt-4 sm:mt-0">
+            <div class="flex items-center gap-2 mt-4 sm:mt-0 flex-wrap justify-end">
+              <label class="text-sm text-slate-700 flex items-center gap-1">
+                Qualidade
+                <select id="selQuality" class="form-select text-sm">
+                  <option value="8">Rápido</option>
+                  <option value="4" selected>Médio</option>
+                  <option value="1">Detalhado</option>
+                </select>
+              </label>
+              <label class="text-sm text-slate-700 flex items-center gap-1">
+                Travel
+                <input id="chkTravel" type="checkbox" class="h-4 w-4" checked />
+              </label>
+              <label class="text-sm text-slate-700 flex items-center gap-1">
+                Até camada
+                <input id="inpMaxLayers" type="number" min="0" placeholder="todas" class="form-input w-24 text-sm" />
+              </label>
               <button id="btnRefresh" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2 px-4 rounded-lg flex items-center">
                 <span class="material-icons mr-2">refresh</span>
                 Atualizar
@@ -103,7 +119,12 @@
       async function renderCurrent() {
         if (!currentPath) return;
         try {
-          const data = await fetchJSON(`/api/segments?path=${encodeURIComponent(currentPath)}`);
+          const dec = document.getElementById('selQuality').value;
+          const trav = document.getElementById('chkTravel').checked ? 1 : 0;
+          const ml = document.getElementById('inpMaxLayers').value;
+          const qs = new URLSearchParams({ path: currentPath, decimate: String(dec), travel: String(trav) });
+          if (ml && Number(ml) > 0) qs.set('max_layers', String(ml));
+          const data = await fetchJSON(`/api/segments?${qs.toString()}`);
           // Build traces
           const traces = [];
           if (data.travel.x.length) {
