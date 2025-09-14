@@ -42,6 +42,16 @@
             <div class="text-sm font-medium text-slate-800 mb-1">Segmentos (MD) — caminho do arquivo</div>
             <input id="inpQuickSegmentsPath" class="form-input w-full" placeholder="/caminho/para/segmentos.md" />
           </label>
+          <div class="flex items-center gap-4 mb-3">
+            <label class="text-sm text-slate-700 flex items-center gap-2">
+              <input id="chkQuickFirstLayer" type="checkbox" class="h-4 w-4" />
+              Primeira camada apenas
+            </label>
+            <label class="text-sm text-slate-700 flex items-center gap-2">
+              <input id="chkQuickAdvancedFlow" type="checkbox" class="h-4 w-4" checked />
+              Fluxo avançado
+            </label>
+          </div>
           <button id="btnQuickGenerate" class="w-full bg-sky-600 hover:bg-sky-700 text-white font-medium px-3 py-2 rounded-lg">Gerar</button>
           <div class="text-xs text-slate-500 mt-2">Usa a primeira pasta habilitada como destino e as opções padrão.</div>
         </div>
@@ -1158,6 +1168,8 @@
           const defAdv = (gd.advanced_flow===undefined) ? true : !!gd.advanced_flow;
           document.getElementById('inpQuickPointsPath').value = defPoints;
           document.getElementById('inpQuickSegmentsPath').value = defSegs;
+          const chkFirst = document.getElementById('chkQuickFirstLayer'); if (chkFirst) chkFirst.checked = defFirst;
+          const chkAdv = document.getElementById('chkQuickAdvancedFlow'); if (chkAdv) chkAdv.checked = defAdv;
           const enabled = (folders && folders.folders) ? folders.folders.filter(f=>f.enabled) : [];
           window.__quickGenDefaults = {
             target: enabled.length ? enabled[0].path : null,
@@ -1173,6 +1185,8 @@
           const pPath = document.getElementById('inpQuickPointsPath').value.trim();
           const sPath = document.getElementById('inpQuickSegmentsPath').value.trim();
           const qd = window.__quickGenDefaults || {};
+          const firstLayer = !!document.getElementById('chkQuickFirstLayer')?.checked;
+          const adv = !!document.getElementById('chkQuickAdvancedFlow')?.checked;
           if (!qd.target) { showToast('Habilite ao menos uma pasta nas Configurações.', 'warn'); return; }
           if (!pPath) { showToast('Informe o caminho do arquivo de Pontos (MD).', 'warn'); return; }
           if (!sPath) { showToast('Informe o caminho do arquivo de Segmentos (MD).', 'warn'); return; }
@@ -1182,8 +1196,8 @@
             printer_config: qd.printer_config || null,
             output_name: qd.output_name || 'output.gcode',
             target_folder: qd.target,
-            first_layer_only: !!qd.first_layer_only,
-            advanced_flow: (qd.advanced_flow===undefined)? true : !!qd.advanced_flow,
+            first_layer_only: firstLayer,
+            advanced_flow: adv,
           };
           btn.disabled = true; const original = btn.textContent; btn.textContent = 'Gerando...';
           try {
