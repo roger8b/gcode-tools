@@ -180,7 +180,7 @@
           const trav = document.getElementById('chkTravel').checked ? 1 : 0;
           const ml = document.getElementById('inpMaxLayers').value;
           const stState = loadUIState();
-          const renderer = (stState && stState.renderer) ? stState.renderer : 'plotly';
+          const renderer = (stState && stState.renderer) ? stState.renderer : 'webgl';
           // Persist UI state
           saveUIState({ zScale, quality: dec, travel: !!(trav===1), maxLayers: ml?Number(ml):0, path: currentPath, view: window.__currentView, renderer });
           const qs = new URLSearchParams({ path: currentPath, decimate: String(dec), travel: String(trav) });
@@ -191,8 +191,11 @@
           if (__renderer === 'webgl') {
             renderWithWebGL(data, zScale);
           } else {
-          // Build traces (Plotly)
-          const traces = [];
+            // Build traces (Plotly)
+            try { window.__glState = null; } catch(_){}
+            const container = document.getElementById('plot3d');
+            try { container.innerHTML = ''; } catch(_){}
+            const traces = [];
           if (data.travel.x.length) {
             traces.push({ x:data.travel.x, y:data.travel.y, z:scaleZ(data.travel.z, zScale), mode:'lines', type:'scatter3d', name:'Travel', line:{color:'rgba(120,120,120,0.35)', width:1} });
           }
@@ -215,9 +218,8 @@
               traces.push({ x:b.x, y:b.y, z:scaleZ(b.z, zScale), mode:'lines', type:'scatter3d', name:'Extrusão (sem F)', line:{color:'#1f77b4', width:3} });
             }
           }
-          const container = document.getElementById('plot3d');
-          const height = Math.max(360, Math.floor(window.innerHeight * 0.6));
-          container.style.height = height + 'px';
+            const height = Math.max(360, Math.floor(window.innerHeight * 0.6));
+            container.style.height = height + 'px';
           const layout = {
             scene:{ aspectmode:'data' },
             margin:{l:0,r:0,t:40,b:0},
@@ -645,7 +647,7 @@
           const btn = document.getElementById('btnSaveRender');
           if (sel) {
             const st = loadUIState();
-            sel.value = (st && st.renderer) ? st.renderer : 'plotly';
+            sel.value = (st && st.renderer) ? st.renderer : 'webgl';
           }
           if (btn && sel) {
             btn.addEventListener('click', async ()=>{
@@ -764,6 +766,8 @@
       renderPrinterControls();
       setInterval(refreshPrinterStatus, 2000);
       refreshPrinterStatus();
+      // Expose renderCurrent for settings modal callbacks
+      window.renderCurrent = renderCurrent;
       // -------------------- WebGL renderer (beta) --------------------
       function renderWithWebGL(data, zScale){
         try {
