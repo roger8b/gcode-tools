@@ -11,7 +11,16 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .gcode_parser import Segment, parse_gcode
 from .config import load_config, save_config
-from .moonraker_client import upload_gcode, start_print, MoonrakerError
+from .moonraker_client import (
+    upload_gcode,
+    start_print,
+    send_gcode_script,
+    query_printer_objects,
+    cancel_print as mr_cancel_print,
+    pause_print as mr_pause_print,
+    resume_print as mr_resume_print,
+    MoonrakerError,
+)
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -69,6 +78,13 @@ def config_popup(request: Request):
     return tpl.render()
 
 
+@app.get("/webgl_poc", response_class=HTMLResponse)
+def webgl_poc(request: Request):
+    """Página isolada de POC com WebGL puro para renderizar segmentos."""
+    tpl = env.get_template("webgl_poc.html")
+    return tpl.render()
+
+
 @app.get("/api/config")
 def api_get_config():
     cfg = load_config()
@@ -77,6 +93,9 @@ def api_get_config():
         "enabled_folders": cfg.enabled_folders,
         "klipper_url": cfg.klipper_url,
         "klipper_api_key": bool(cfg.klipper_api_key),
+        "home_macro": cfg.home_macro,
+        "presets": cfg.presets or [],
+        "renderer": (cfg.renderer or "webgl"),
     }
 
 
@@ -88,6 +107,39 @@ async def api_set_config(request: Request):
         cfg.klipper_url = payload.get("klipper_url")
     if "klipper_api_key" in payload:
         cfg.klipper_api_key = payload.get("klipper_api_key")
+    if "home_macro" in payload:
+        v = payload.get("home_macro")
+        cfg.home_macro = str(v) if v else None
+    if "presets" in payload:
+        ps = payload.get("presets") or []
+        cleaned = []
+        for p in ps:
+            if not isinstance(p, dict):
+                continue
+            label = str(p.get("label") or "").strip()
+            if not label:
+                continue
+            tool = p.get("tool")
+            bed = p.get("bed")
+            wait = bool(p.get("wait", False))
+            # normalize to ints when present
+            try:
+                tool = int(tool) if tool is not None else None
+            except Exception:
+                tool = None
+            try:
+                bed = int(bed) if bed is not None else None
+            except Exception:
+                bed = None
+            if tool is None and bed is None:
+                continue
+            cleaned.append({"label": label, "tool": tool, "bed": bed, "wait": wait})
+        cfg.presets = cleaned
+    if "renderer" in payload:
+        r = str(payload.get("renderer") or "webgl").lower()
+        if r not in ("webgl", "plotly"):
+            r = "webgl"
+        cfg.renderer = r
     save_config(cfg)
     return {"ok": True}
 
@@ -274,7 +326,291 @@ async def api_send(request: Request):
         raise HTTPException(502, str(e))
 
 
+@app.post("/api/heat")
+async def api_heat(request: Request):
+    """Ajusta temperaturas de bico e mesa (preset de aquecimento).
+
+    Body JSON:
+      {"tool": 220, "bed": 60, "wait": false}
+    - tool: temperatura do bico em °C (opcional)
+    - bed: temperatura da mesa em °C (opcional)
+    - wait: se true, usa M109/M190 para aguardar atingir as temperaturas
+    """
+    data = await request.json()
+    tool = data.get("tool")
+    bed = data.get("bed")
+    wait = bool(data.get("wait", False))
+    if tool is None and bed is None:
+        raise HTTPException(400, "Informe pelo menos 'tool' ou 'bed'.")
+    cfg = load_config()
+    if not cfg.klipper_url:
+        raise HTTPException(400, "Klipper URL não configurado")
+
+    cmds = []
+    try:
+        if tool is not None:
+            t = int(tool)
+            cmds.append(("M109" if wait else "M104") + f" S{t}")
+        if bed is not None:
+            b = int(bed)
+            cmds.append(("M190" if wait else "M140") + f" S{b}")
+    except ValueError:
+        raise HTTPException(400, "Valores de temperatura inválidos.")
+
+    try:
+        send_gcode_script(cfg.klipper_url, "\n".join(cmds), api_key=cfg.klipper_api_key)
+        return {"ok": True}
+    except MoonrakerError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.post("/api/home")
+async def api_home():
+    """Executa macro HOME no Klipper (homing conforme macro do usuário)."""
+    cfg = load_config()
+    if not cfg.klipper_url:
+        raise HTTPException(400, "Klipper URL não configurado")
+    try:
+        # Executa a macro HOME definida no Klipper
+        macro = cfg.home_macro or "HOME"
+        send_gcode_script(cfg.klipper_url, macro, api_key=cfg.klipper_api_key)
+        return {"ok": True}
+    except MoonrakerError as e:
+        raise HTTPException(502, str(e))
+
+
 def main():
     import uvicorn
 
     uvicorn.run("gcode_tools.web_app:app", host="0.0.0.0", port=8000, reload=True)
+
+
+# -------------------- Keep Warm Manager --------------------
+import threading
+import time
+
+
+class KeepWarmManager:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.active: bool = False
+        self.until_ts: float = 0.0
+        self.tool: int | None = None
+        self.bed: int | None = None
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._evt = threading.Event()
+        self._started = False
+
+    def start(self, tool: int | None, bed: int | None, minutes: int, cfg):
+        mins = max(1, int(minutes))
+        now = time.time()
+        with self._lock:
+            self.active = True
+            self.tool = tool
+            self.bed = bed
+            self.until_ts = now + mins * 60
+            self._evt.set()
+        if not self._started:
+            self._thread.start()
+            self._started = True
+
+    def stop(self):
+        with self._lock:
+            self.active = False
+            self.tool = None
+            self.bed = None
+            self.until_ts = 0.0
+            self._evt.set()
+
+    def status(self) -> dict:
+        with self._lock:
+            left = max(0, int(self.until_ts - time.time())) if self.active else 0
+            return {
+                "active": self.active,
+                "tool": self.tool,
+                "bed": self.bed,
+                "until": int(self.until_ts),
+                "seconds_left": left,
+            }
+
+    def _run(self):
+        while True:
+            self._evt.wait(timeout=5)
+            self._evt.clear()
+            # inner loop
+            while True:
+                with self._lock:
+                    active = self.active
+                    tool = self.tool
+                    bed = self.bed
+                    until_ts = self.until_ts
+                if not active:
+                    break
+                now = time.time()
+                if now >= until_ts:
+                    # Expirou: tenta desligar se não estiver imprimindo
+                    try:
+                        cfg = load_config()
+                        if cfg.klipper_url:
+                            st = query_printer_objects(cfg.klipper_url, api_key=cfg.klipper_api_key)
+                            ps = (st.get('print_stats') or {}).get('state')
+                            if ps not in ('printing', 'paused'):
+                                off_cmds = []
+                                if tool is not None:
+                                    off_cmds.append('M104 S0')
+                                if bed is not None:
+                                    off_cmds.append('M140 S0')
+                                if off_cmds:
+                                    send_gcode_script(cfg.klipper_url, "\n".join(off_cmds), api_key=cfg.klipper_api_key)
+                    except Exception:
+                        pass
+                    finally:
+                        self.stop()
+                        break
+                # Ainda ativo: reforça setpoints se não estiver imprimindo
+                try:
+                    cfg = load_config()
+                    if cfg.klipper_url:
+                        st = query_printer_objects(cfg.klipper_url, api_key=cfg.klipper_api_key)
+                        ps = (st.get('print_stats') or {}).get('state')
+                        if ps not in ('printing', 'paused'):
+                            cmds = []
+                            if tool is not None:
+                                cmds.append(f'M104 S{int(tool)}')
+                            if bed is not None:
+                                cmds.append(f'M140 S{int(bed)}')
+                            if cmds:
+                                send_gcode_script(cfg.klipper_url, "\n".join(cmds), api_key=cfg.klipper_api_key)
+                except Exception:
+                    pass
+                # Intervalo entre reforços
+                time.sleep(30)
+
+
+_keepwarm = KeepWarmManager()
+
+
+@app.get("/api/keepwarm")
+def api_keepwarm_status():
+    return _keepwarm.status()
+
+
+@app.post("/api/keepwarm")
+async def api_keepwarm(request: Request):
+    data = await request.json()
+    enable = bool(data.get('enable', True))
+    minutes = int(data.get('minutes', 30))
+    cfg = load_config()
+    if not cfg.klipper_url:
+        raise HTTPException(400, "Klipper URL não configurado")
+    if enable:
+        tool = data.get('tool')
+        bed = data.get('bed')
+        try:
+            tool = int(tool) if tool is not None else None
+            bed = int(bed) if bed is not None else None
+        except Exception:
+            raise HTTPException(400, "Temperaturas inválidas")
+        if tool is None and bed is None:
+            raise HTTPException(400, "Informe tool e/ou bed")
+        _keepwarm.start(tool, bed, minutes, cfg)
+        # Dispara set inicial imediato
+        cmds = []
+        if tool is not None:
+            cmds.append(f'M104 S{tool}')
+        if bed is not None:
+            cmds.append(f'M140 S{bed}')
+        try:
+            send_gcode_script(cfg.klipper_url, "\n".join(cmds), api_key=cfg.klipper_api_key)
+        except MoonrakerError as e:
+            raise HTTPException(502, str(e))
+        return {"ok": True, **_keepwarm.status()}
+    else:
+        _keepwarm.stop()
+        return {"ok": True, **_keepwarm.status()}
+
+
+@app.get("/api/status")
+def api_status():
+    cfg = load_config()
+    if not cfg.klipper_url:
+        return {"configured": False, "online": False}
+    try:
+        st = query_printer_objects(cfg.klipper_url, api_key=cfg.klipper_api_key)
+        ps = (st.get('print_stats') or {}).get('state') or 'unknown'
+        extr = st.get('extruder') or {}
+        bed = st.get('heater_bed') or {}
+        disp = st.get('display_status') or {}
+        filename = (st.get('print_stats') or {}).get('filename')
+        # Derive progress and ETA
+        progress = disp.get('progress')
+        try:
+            progress = float(progress) if progress is not None else None
+        except Exception:
+            progress = None
+        pr_dur = (st.get('print_stats') or {}).get('print_duration')
+        try:
+            pr_dur = float(pr_dur) if pr_dur is not None else None
+        except Exception:
+            pr_dur = None
+        eta = None
+        if ps == 'printing' and progress is not None and progress > 0 and pr_dur is not None and pr_dur > 2:
+            # Simple projection: t_left = t_spent * (1/progress - 1)
+            try:
+                eta = int(max(0, pr_dur * (1.0 / progress - 1.0)))
+            except Exception:
+                eta = None
+        def _num(v):
+            try:
+                return float(v)
+            except Exception:
+                return None
+        return {
+            "configured": True,
+            "online": True,
+            "state": ps,
+            "filename": filename,
+            "progress": progress,
+            "duration_seconds": int(pr_dur) if isinstance(pr_dur, float) else None,
+            "eta_seconds": eta,
+            "tool": {"actual": _num(extr.get('temperature')), "target": _num(extr.get('target'))},
+            "bed": {"actual": _num(bed.get('temperature')), "target": _num(bed.get('target'))},
+        }
+    except MoonrakerError:
+        return {"configured": True, "online": False}
+
+
+@app.post("/api/print/cancel")
+def api_print_cancel():
+    cfg = load_config()
+    if not cfg.klipper_url:
+        raise HTTPException(400, "Klipper URL não configurado")
+    try:
+        mr_cancel_print(cfg.klipper_url, api_key=cfg.klipper_api_key)
+        return {"ok": True}
+    except MoonrakerError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.post("/api/print/pause")
+def api_print_pause():
+    cfg = load_config()
+    if not cfg.klipper_url:
+        raise HTTPException(400, "Klipper URL não configurado")
+    try:
+        mr_pause_print(cfg.klipper_url, api_key=cfg.klipper_api_key)
+        return {"ok": True}
+    except MoonrakerError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.post("/api/print/resume")
+def api_print_resume():
+    cfg = load_config()
+    if not cfg.klipper_url:
+        raise HTTPException(400, "Klipper URL não configurado")
+    try:
+        mr_resume_print(cfg.klipper_url, api_key=cfg.klipper_api_key)
+        return {"ok": True}
+    except MoonrakerError as e:
+        raise HTTPException(502, str(e))

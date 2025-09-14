@@ -23,6 +23,11 @@ class Config:
     # Klipper / Moonraker settings
     klipper_url: str | None = None
     klipper_api_key: str | None = None
+    # Printer adjustments
+    home_macro: str | None = None
+    presets: List[dict] | None = None  # each: {label, tool?, bed?, wait?}
+    # Visualization
+    renderer: str | None = "webgl"  # 'webgl' or 'plotly'
     # Placeholder for future fields
     extra: Dict[str, Any] = None  # type: ignore
 
@@ -33,6 +38,13 @@ class Config:
             self.enabled_folders = []
         if self.extra is None:
             self.extra = {}
+        if self.presets is None:
+            # default: PLA 220/60 without wait
+            self.presets = [
+                {"label": "PLA 220/60", "tool": 220, "bed": 60, "wait": False}
+            ]
+        if self.home_macro is None:
+            self.home_macro = "HOME"
 
 
 def load_config(path: Path | None = None) -> Config:
@@ -48,8 +60,13 @@ def load_config(path: Path | None = None) -> Config:
     enabled = list(map(str, data.get("enabled_folders", [])))
     klipper_url = data.get("klipper_url")
     klipper_api_key = data.get("klipper_api_key")
+    home_macro = data.get("home_macro")
+    presets = data.get("presets")
+    renderer = data.get("renderer") or "webgl"
+    if str(renderer).lower() not in ("webgl", "plotly"):
+        renderer = "webgl"
     # keep unknown keys for future compatibility
-    known = {"version", "folders", "enabled_folders", "klipper_url", "klipper_api_key"}
+    known = {"version", "folders", "enabled_folders", "klipper_url", "klipper_api_key", "home_macro", "presets", "renderer"}
     extra = {k: v for k, v in data.items() if k not in known}
     return Config(
         version=version,
@@ -57,6 +74,9 @@ def load_config(path: Path | None = None) -> Config:
         enabled_folders=enabled,
         klipper_url=klipper_url,
         klipper_api_key=klipper_api_key,
+        home_macro=home_macro,
+        presets=presets,
+        renderer=renderer,
         extra=extra,
     )
 

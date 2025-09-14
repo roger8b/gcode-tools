@@ -179,15 +179,14 @@
           const dec = document.getElementById('selQuality').value;
           const trav = document.getElementById('chkTravel').checked ? 1 : 0;
           const ml = document.getElementById('inpMaxLayers').value;
-          const stState = loadUIState();
-          const renderer = (stState && stState.renderer) ? stState.renderer : 'webgl';
+          const renderer = (window.__renderer || 'webgl');
           // Persist UI state
-          saveUIState({ zScale, quality: dec, travel: !!(trav===1), maxLayers: ml?Number(ml):0, path: currentPath, view: window.__currentView, renderer });
+          saveUIState({ zScale, quality: dec, travel: !!(trav===1), maxLayers: ml?Number(ml):0, path: currentPath, view: window.__currentView });
           const qs = new URLSearchParams({ path: currentPath, decimate: String(dec), travel: String(trav) });
           if (ml && Number(ml) > 0) qs.set('max_layers', String(ml));
           const data = await fetchJSON(`/api/segments?${qs.toString()}`);
           // If WebGL selected, render there and skip Plotly traces
-          const __renderer = (document.getElementById('selRenderer')?.value || 'plotly');
+          const __renderer = (window.__renderer || 'webgl');
           if (__renderer === 'webgl') {
             renderWithWebGL(data, zScale);
           } else {
@@ -642,17 +641,19 @@
         window.addEventListener('keydown', onKey);
 
         // Initialize visualization render selection
-        (function(){
+        (async function(){
           const sel = document.getElementById('selRenderCfg');
           const btn = document.getElementById('btnSaveRender');
-          if (sel) {
-            const st = loadUIState();
-            sel.value = (st && st.renderer) ? st.renderer : 'webgl';
-          }
+          try {
+            const cfg = await fetchJSON('/api/config');
+            if (sel) sel.value = (cfg && cfg.renderer) ? cfg.renderer : 'webgl';
+            window.__renderer = sel.value;
+          } catch(_){}
           if (btn && sel) {
             btn.addEventListener('click', async ()=>{
-              const val = sel.value || 'plotly';
-              saveUIState({ renderer: val });
+              const val = sel.value || 'webgl';
+              try { await fetchJSON('/api/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ renderer: val }) }); } catch(_){ }
+              window.__renderer = val;
               if (window.showToast) showToast('Renderizador salvo: ' + (val==='webgl'?'WebGL':'Plotly'), 'success');
               if (window.renderCurrent) await renderCurrent();
             });
@@ -752,6 +753,13 @@
       }
 
       // Init
+      // Preload config for renderer
+      (async function(){
+        try {
+          const cfg = await fetchJSON('/api/config');
+          window.__renderer = (cfg && cfg.renderer) ? cfg.renderer : 'webgl';
+        } catch(_){ window.__renderer = 'webgl'; }
+      })();
       // Restore controls from cookie state
       (function(){
         const st = loadUIState();
@@ -759,7 +767,6 @@
           if (st.quality!=null) { const el=document.getElementById('selQuality'); if (el) el.value = String(st.quality); }
           if (st.travel!=null) { const el=document.getElementById('chkTravel'); if (el) el.checked = !!st.travel; }
           if (st.maxLayers!=null) { const el=document.getElementById('inpMaxLayers'); if (el) el.value = st.maxLayers?String(st.maxLayers):''; }
-          if (st.renderer) { const el=document.getElementById('selRenderer'); if (el) el.value = st.renderer; }
         }
       })();
       loadFiles();
