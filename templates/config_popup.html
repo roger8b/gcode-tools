@@ -6,6 +6,17 @@
       <button id="cfgCloseTop" class="text-slate-700 hover:text-black">Fechar</button>
     </div>
     <div class="p-5">
+      <h2 class="text-lg font-semibold text-slate-900 mb-2">Visualização</h2>
+      <div class="flex gap-3 items-end mb-6">
+        <label class="flex-1 max-w-xs">
+          <div class="text-sm font-medium text-slate-800 mb-1">Renderizador</div>
+          <select id="selRenderCfg" class="form-select w-full">
+            <option value="plotly">Plotly</option>
+            <option value="webgl">WebGL (beta)</option>
+          </select>
+        </label>
+        <button id="btnSaveRender" class="px-3 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg">Salvar</button>
+      </div>
       <h2 class="text-lg font-semibold text-slate-900 mb-2">Gerenciamento de Diretórios</h2>
       <div class="flex gap-3 items-end mb-4">
         <label class="flex-1">
@@ -28,6 +39,41 @@
           <input id="inpKlipperKey" class="form-input w-full" type="password" placeholder="" />
         </label>
         <button id="btnSaveKlipper" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg">Salvar</button>
+      </div>
+
+      <hr class="my-6" />
+      <h2 class="text-lg font-semibold text-slate-900 mb-2">Ajustes da Impressora</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
+        <label>
+          <div class="text-sm font-medium text-slate-800 mb-1">Macro de Home</div>
+          <input id="inpHomeMacro" class="form-input w-full" placeholder="HOME" />
+        </label>
+      </div>
+
+      <div class="text-sm font-medium text-slate-800 mb-2">Presets de temperatura</div>
+      <div id="presetList" class="space-y-2 mb-2"></div>
+      <div class="flex flex-wrap items-end gap-2 mb-3">
+        <label>
+          <div class="text-xs text-slate-600 mb-1">Rótulo</div>
+          <input id="inpPresetLabel" class="form-input w-48" placeholder="PLA 220/60" />
+        </label>
+        <label>
+          <div class="text-xs text-slate-600 mb-1">Bico (°C)</div>
+          <input id="inpPresetTool" type="number" class="form-input w-28" placeholder="220" />
+        </label>
+        <label>
+          <div class="text-xs text-slate-600 mb-1">Mesa (°C)</div>
+          <input id="inpPresetBed" type="number" class="form-input w-28" placeholder="60" />
+        </label>
+        <label class="flex items-center gap-2">
+          <input id="inpPresetWait" type="checkbox" class="h-4 w-4" />
+          <span class="text-xs text-slate-700">Aguardar (M109/M190)</span>
+        </label>
+        <button id="btnAddPreset" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg">Adicionar</button>
+      </div>
+
+      <div class="flex justify-end">
+        <button id="btnSavePrinter" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg">Salvar ajustes</button>
       </div>
 
       <div class="flex justify-end mt-4">

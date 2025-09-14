@@ -63,13 +63,6 @@
               </div>
             </div>
             <label class="text-sm text-slate-700 flex items-center gap-2">
-              Render
-              <select id="selRenderer" class="form-select text-sm">
-                <option value="plotly" selected>Plotly</option>
-                <option value="webgl">WebGL (beta)</option>
-              </select>
-            </label>
-            <label class="text-sm text-slate-700 flex items-center gap-2">
               Qualidade
               <select id="selQuality" class="form-select text-sm">
                 <option value="8">Rápido</option>
@@ -186,7 +179,8 @@
           const dec = document.getElementById('selQuality').value;
           const trav = document.getElementById('chkTravel').checked ? 1 : 0;
           const ml = document.getElementById('inpMaxLayers').value;
-          const renderer = (document.getElementById('selRenderer')?.value || 'plotly');
+          const stState = loadUIState();
+          const renderer = (stState && stState.renderer) ? stState.renderer : 'plotly';
           // Persist UI state
           saveUIState({ zScale, quality: dec, travel: !!(trav===1), maxLayers: ml?Number(ml):0, path: currentPath, view: window.__currentView, renderer });
           const qs = new URLSearchParams({ path: currentPath, decimate: String(dec), travel: String(trav) });
@@ -302,10 +296,6 @@
       document.getElementById('selQuality').addEventListener('change', ()=> saveUIState({ quality: document.getElementById('selQuality').value }));
       document.getElementById('chkTravel').addEventListener('change', ()=> saveUIState({ travel: document.getElementById('chkTravel').checked }));
       document.getElementById('inpMaxLayers').addEventListener('change', ()=> saveUIState({ maxLayers: Number(document.getElementById('inpMaxLayers').value)||0 }));
-      const selRenderer = document.getElementById('selRenderer');
-      if (selRenderer) {
-        selRenderer.addEventListener('change', ()=>{ saveUIState({ renderer: selRenderer.value }); renderCurrent(); });
-      }
       const inpZ = document.getElementById('inpZScale');
       if (inpZ) {
         // restore last z-scale from cookie (fallback localStorage)
@@ -648,6 +638,24 @@
         // ESC para fechar
         const onKey = (e) => { if (e.key === 'Escape') { closeModal(); window.removeEventListener('keydown', onKey); } };
         window.addEventListener('keydown', onKey);
+
+        // Initialize visualization render selection
+        (function(){
+          const sel = document.getElementById('selRenderCfg');
+          const btn = document.getElementById('btnSaveRender');
+          if (sel) {
+            const st = loadUIState();
+            sel.value = (st && st.renderer) ? st.renderer : 'plotly';
+          }
+          if (btn && sel) {
+            btn.addEventListener('click', async ()=>{
+              const val = sel.value || 'plotly';
+              saveUIState({ renderer: val });
+              if (window.showToast) showToast('Renderizador salvo: ' + (val==='webgl'?'WebGL':'Plotly'), 'success');
+              if (window.renderCurrent) await renderCurrent();
+            });
+          }
+        })();
 
         // Load folders
         const data = await fetchJSON('/api/folders');
