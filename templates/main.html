@@ -762,6 +762,8 @@
           const container = document.getElementById('plot3d');
           const height = Math.max(360, Math.floor(window.innerHeight * 0.6));
           container.style.height = height + 'px';
+          // If a Plotly figure is present, purge it to avoid hidden overlays and leaks
+          try { if (window.Plotly) { window.Plotly.purge('plot3d'); } } catch(_){}
           // Ensure canvas
           let canvas = document.getElementById('webglCanvas');
           if (!canvas) {
@@ -940,6 +942,10 @@
           return { buf, count: norm.length/3, color: d.color };
         });
         st.bbox = { min:[minx,miny,minz], max:[maxx,maxy,maxz] };
+        // Reset pan to center the new model; keep distance and orientation
+        st.ctrl.panX = 0; st.ctrl.panY = 0;
+        // If dist is NaN or not set, reset to default pleasant distance
+        if (!(st.ctrl.dist > 0)) st.ctrl.dist = 3.0;
         // Prepare attribute pointer (static setup)
         if (st.draws.length){
           gl.bindBuffer(gl.ARRAY_BUFFER, st.draws[0].buf);
