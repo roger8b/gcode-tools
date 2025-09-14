@@ -82,6 +82,38 @@
         <div id="presetList" class="space-y-2 mb-2"></div>
       </section>
 
+      <hr class="my-6" />
+      <section>
+        <h2 class="text-lg font-semibold text-slate-900 mb-2">Gerador (defaults)</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
+          <label>
+            <div class="text-sm font-medium text-slate-800 mb-1">Pontos (MD) — caminho</div>
+            <input id="inpGenPoints" class="form-input w-full" placeholder="/caminho/para/pontos.md" />
+          </label>
+          <label>
+            <div class="text-sm font-medium text-slate-800 mb-1">Segmentos (MD) — caminho</div>
+            <input id="inpGenSegments" class="form-input w-full" placeholder="/caminho/para/segmentos.md" />
+          </label>
+          <label class="md:col-span-2">
+            <div class="text-sm font-medium text-slate-800 mb-1">printer_config.yaml (caminho ou YAML inline)</div>
+            <textarea id="inpGenPrinterCfg" class="form-textarea w-full h-24" placeholder="/caminho/para/printer_config.yaml OU cole YAML válido"></textarea>
+          </label>
+          <label>
+            <div class="text-sm font-medium text-slate-800 mb-1">Nome do arquivo de saída</div>
+            <input id="inpGenOutput" class="form-input w-full" placeholder="sample_output.gcode" />
+          </label>
+          <div class="flex items-center gap-6">
+            <label class="text-sm text-slate-700 flex items-center gap-2">
+              <input id="chkGenFirst" type="checkbox" class="h-4 w-4" /> Primeira camada apenas
+            </label>
+            <label class="text-sm text-slate-700 flex items-center gap-2">
+              <input id="chkGenAdv" type="checkbox" class="h-4 w-4" checked /> Fluxo avançado
+            </label>
+          </div>
+        </div>
+        <div class="text-xs text-slate-500">Esses valores preenchem o modal e o gerador rápido na sidebar.</div>
+      </section>
+
       <div class="flex justify-end mt-4 gap-2">
         <button id="cfgCloseBottom" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 rounded-lg">Fechar</button>
         <button id="btnSaveConfig" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg">Salvar</button>

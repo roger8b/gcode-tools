@@ -734,10 +734,24 @@
           await bindConfigUI();
         });
 
-        // Klipper + Ajustes da impressora
+        // Klipper + Ajustes da impressora + Defaults do Gerador
         const cfg = await fetchJSON('/api/config');
         document.getElementById('inpKlipperUrl').value = cfg.klipper_url || '';
         document.getElementById('inpKlipperKey').value = '';
+        // Defaults do gerador
+        const gd = (cfg && cfg.generator_defaults) ? cfg.generator_defaults : {};
+        const defPoints = gd.points_md || '';
+        const defSegs = gd.segments_md || '';
+        const defOut = gd.output_name || 'sample_output.gcode';
+        const defCfg = gd.printer_config || '';
+        const defFirst = !!gd.first_layer_only;
+        const defAdv = (gd.advanced_flow===undefined) ? true : !!gd.advanced_flow;
+        const gInpP = document.getElementById('inpGenPoints'); if (gInpP) gInpP.value = defPoints;
+        const gInpS = document.getElementById('inpGenSegments'); if (gInpS) gInpS.value = defSegs;
+        const gOut  = document.getElementById('inpGenOutput'); if (gOut) gOut.value = defOut;
+        const gCfg  = document.getElementById('inpGenPrinterCfg'); if (gCfg) gCfg.value = defCfg;
+        const gFirst= document.getElementById('chkGenFirst'); if (gFirst) gFirst.checked = defFirst;
+        const gAdv  = document.getElementById('chkGenAdv'); if (gAdv) gAdv.checked = defAdv;
         // Unified Save button collects all settings
 
         // Render presets existentes
@@ -787,7 +801,22 @@
           const klipper_api_key = document.getElementById('inpKlipperKey').value.trim();
           const rendererSel = document.getElementById('selRenderCfg');
           const renderer = rendererSel ? rendererSel.value : 'webgl';
-          await fetchJSON('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ presets, home_macro, klipper_url, klipper_api_key, renderer })});
+          // generator_defaults payload
+          const gen_points = document.getElementById('inpGenPoints')?.value.trim();
+          const gen_segs   = document.getElementById('inpGenSegments')?.value.trim();
+          const gen_out    = document.getElementById('inpGenOutput')?.value.trim();
+          const gen_cfg    = document.getElementById('inpGenPrinterCfg')?.value.trim();
+          const gen_first  = !!document.getElementById('chkGenFirst')?.checked;
+          const gen_adv    = !!document.getElementById('chkGenAdv')?.checked;
+          const generator_defaults = {
+            points_md: gen_points || null,
+            segments_md: gen_segs || null,
+            printer_config: gen_cfg || null,
+            output_name: gen_out || 'sample_output.gcode',
+            first_layer_only: gen_first,
+            advanced_flow: gen_adv,
+          };
+          await fetchJSON('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ presets, home_macro, klipper_url, klipper_api_key, renderer, generator_defaults })});
           window.__renderer = renderer;
           if (window.showToast) showToast('Configurações salvas.', 'success');
           if (window.renderPrinterControls) window.renderPrinterControls();
