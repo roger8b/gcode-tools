@@ -5,69 +5,82 @@
       <div class="text-[22px] font-bold text-slate-900">Configurações</div>
     </div>
     <div class="p-5">
-      <h2 class="text-lg font-semibold text-slate-900 mb-2">Visualização</h2>
-      <div class="flex gap-3 items-end mb-6">
-        <label class="flex-1 max-w-xs">
-          <div class="text-sm font-medium text-slate-800 mb-1">Renderizador</div>
-          <select id="selRenderCfg" class="form-select w-full">
-            <option value="plotly">Plotly</option>
-            <option value="webgl">WebGL (beta)</option>
-          </select>
-        </label>
-      </div>
-      <h2 class="text-lg font-semibold text-slate-900 mb-2">Gerenciamento de Diretórios</h2>
-      <div class="flex gap-3 items-end mb-4">
-        <label class="flex-1">
-          <div class="text-sm font-medium text-slate-800 mb-1">Caminho do Diretório G-code</div>
-          <input id="inpDir" class="form-input w-full" placeholder="/caminho/para/gcode" />
-        </label>
-        <button id="btnAddDir" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg">Adicionar</button>
-      </div>
-      <div id="dirList" class="space-y-2"></div>
-
-      <hr class="my-6" />
-      <h2 class="text-lg font-semibold text-slate-900 mb-2">Klipper (Moonraker)</h2>
-      <div class="flex gap-3 items-end mb-4">
-        <label class="flex-1">
-          <div class="text-sm font-medium text-slate-800 mb-1">Endereço (Moonraker)</div>
-          <input id="inpKlipperUrl" class="form-input w-full" placeholder="http://192.168.0.122:4040" />
-        </label>
-        <label class="flex-1">
-          <div class="text-sm font-medium text-slate-800 mb-1">API Key (opcional)</div>
-          <input id="inpKlipperKey" class="form-input w-full" type="password" placeholder="" />
-        </label>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <section>
+          <h2 class="text-lg font-semibold text-slate-900 mb-2">Visualização</h2>
+          <div class="grid grid-cols-1 gap-3 mb-2">
+            <label>
+              <div class="text-sm font-medium text-slate-800 mb-1">Renderizador</div>
+              <select id="selRenderCfg" class="form-select w-full">
+                <option value="plotly">Plotly</option>
+                <option value="webgl">WebGL (beta)</option>
+              </select>
+            </label>
+          </div>
+        </section>
+        <section>
+          <h2 class="text-lg font-semibold text-slate-900 mb-2">Klipper (Moonraker)</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-2">
+            <label class="md:col-span-1">
+              <div class="text-sm font-medium text-slate-800 mb-1">Endereço (Moonraker)</div>
+              <input id="inpKlipperUrl" class="form-input w-full" placeholder="http://192.168.0.122:4040" />
+            </label>
+            <label class="md:col-span-1">
+              <div class="text-sm font-medium text-slate-800 mb-1">API Key (opcional)</div>
+              <input id="inpKlipperKey" class="form-input w-full" type="password" placeholder="" />
+            </label>
+          </div>
+        </section>
       </div>
 
       <hr class="my-6" />
-      <h2 class="text-lg font-semibold text-slate-900 mb-2">Ajustes da Impressora</h2>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
-        <label>
-          <div class="text-sm font-medium text-slate-800 mb-1">Macro de Home</div>
-          <input id="inpHomeMacro" class="form-input w-full" placeholder="HOME" />
-        </label>
-      </div>
+      <section>
+        <h2 class="text-lg font-semibold text-slate-900 mb-2">Gerenciamento de Diretórios</h2>
+        <div class="grid grid-cols-1 md:grid-cols-6 gap-3 items-end mb-4">
+          <label class="md:col-span-5">
+            <div class="text-sm font-medium text-slate-800 mb-1">Caminho do Diretório G-code</div>
+            <input id="inpDir" class="form-input w-full" placeholder="/caminho/para/gcode" />
+          </label>
+          <div class="md:col-span-1 flex md:justify-end">
+            <button id="btnAddDir" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg w-full md:w-auto">Adicionar</button>
+          </div>
+        </div>
+        <div id="dirList" class="space-y-2"></div>
+      </section>
 
-      <div class="text-sm font-medium text-slate-800 mb-2">Presets de temperatura</div>
-      <div id="presetList" class="space-y-2 mb-2"></div>
-      <div class="flex flex-wrap items-end gap-2 mb-3">
-        <label>
-          <div class="text-xs text-slate-600 mb-1">Rótulo</div>
-          <input id="inpPresetLabel" class="form-input w-48" placeholder="PLA 220/60" />
-        </label>
-        <label>
-          <div class="text-xs text-slate-600 mb-1">Bico (°C)</div>
-          <input id="inpPresetTool" type="number" class="form-input w-28" placeholder="220" />
-        </label>
-        <label>
-          <div class="text-xs text-slate-600 mb-1">Mesa (°C)</div>
-          <input id="inpPresetBed" type="number" class="form-input w-28" placeholder="60" />
-        </label>
-        <label class="flex items-center gap-2">
-          <input id="inpPresetWait" type="checkbox" class="h-4 w-4" />
-          <span class="text-xs text-slate-700">Aguardar (M109/M190)</span>
-        </label>
-        <button id="btnAddPreset" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg">Adicionar</button>
-      </div>
+      <hr class="my-6" />
+      <section>
+        <h2 class="text-lg font-semibold text-slate-900 mb-2">Ajustes da Impressora</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
+          <label>
+            <div class="text-sm font-medium text-slate-800 mb-1">Macro de Home</div>
+            <input id="inpHomeMacro" class="form-input w-full" placeholder="HOME" />
+          </label>
+          <div class="grid grid-cols-2 gap-2 items-end">
+            <label>
+              <div class="text-xs text-slate-600 mb-1">Rótulo</div>
+              <input id="inpPresetLabel" class="form-input w-full" placeholder="PLA 220/60" />
+            </label>
+            <label>
+              <div class="text-xs text-slate-600 mb-1">Bico (°C)</div>
+              <input id="inpPresetTool" type="number" class="form-input w-full" placeholder="220" />
+            </label>
+            <label>
+              <div class="text-xs text-slate-600 mb-1">Mesa (°C)</div>
+              <input id="inpPresetBed" type="number" class="form-input w-full" placeholder="60" />
+            </label>
+            <div class="flex items-center gap-2">
+              <label class="flex items-center gap-2">
+                <input id="inpPresetWait" type="checkbox" class="h-4 w-4" />
+                <span class="text-xs text-slate-700">Aguardar (M109/M190)</span>
+              </label>
+              <button id="btnAddPreset" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg">Adicionar</button>
+            </div>
+          </div>
+        </div>
+        <div class="text-sm font-medium text-slate-800 mb-2">Presets de temperatura</div>
+        <div id="presetList" class="space-y-2 mb-2"></div>
+      </section>
 
       <div class="flex justify-end mt-4 gap-2">
         <button id="cfgCloseBottom" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 rounded-lg">Fechar</button>
