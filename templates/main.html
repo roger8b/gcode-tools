@@ -27,10 +27,10 @@
       </div>
     </header>
     <main class="container mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-8 pb-24">
-      <aside class="lg:col-span-1 bg-white p-6 rounded-xl shadow-sm flex flex-col">
+      <aside id="sidebarCard" class="lg:col-span-1 bg-white p-6 rounded-xl shadow-sm flex flex-col min-h-0">
         <h2 class="text-xl font-semibold text-slate-800 mb-1">Visualizador 3D de G-code</h2>
         <p class="text-slate-600 mb-3">Selecione o arquivo</p>
-        <div id="fileList" class="space-y-3 max-h-[38vh] md:max-h-[56vh] overflow-y-auto pr-2 min-h-0"></div>
+        <div id="fileList" class="space-y-3 flex-1 overflow-y-auto pr-2 min-h-0"></div>
 
         <div class="mt-4 border-t pt-3">
           <h3 class="text-base font-semibold text-slate-800 mb-2">Gerar G-code (rápido)</h3>
@@ -196,12 +196,21 @@
       function bytesToSize(bytes){ if (bytes===0) return '0 B'; const k=1024; const sizes=['B','KB','MB','GB']; const i=Math.floor(Math.log(bytes)/Math.log(k)); return parseFloat((bytes/Math.pow(k,i)).toFixed(1))+' '+sizes[i]; }
       function formatMtime(ts){ const d=new Date(ts*1000); return d.toLocaleString(); }
 
-      function computePlotHeight(){
-        const h = window.innerHeight || 800;
-        const reserve = 260; // header + toolbars + footer approx
-        const avail = Math.max(200, h - reserve);
-        const frac = h < 700 ? 0.34 : (h < 840 ? 0.48 : 0.6);
-        return Math.floor(Math.min(avail, h * frac));
+      function _footerHeight(){ const f=document.querySelector('footer'); return f ? Math.ceil(f.getBoundingClientRect().height) : 0; }
+      function computeAvailableHeightFromTop(el){
+        try {
+          const rect = el.getBoundingClientRect();
+          const fh = _footerHeight();
+          return Math.max(240, Math.floor(window.innerHeight - fh - rect.top - 16));
+        } catch(_) { return Math.max(320, Math.floor(window.innerHeight*0.6)); }
+      }
+      function layoutSidebar(){
+        const card = document.getElementById('sidebarCard');
+        if (!card) return;
+        const fh = _footerHeight();
+        const top = card.getBoundingClientRect().top;
+        const avail = Math.max(280, Math.floor(window.innerHeight - fh - top - 16));
+        card.style.maxHeight = avail + 'px';
       }
 
       async function renderCurrent() {
@@ -252,7 +261,7 @@
               traces.push({ x:b.x, y:b.y, z:scaleZ(b.z, zScale), mode:'lines', type:'scatter3d', name:'Extrusão (sem F)', line:{color:'#1f77b4', width:3} });
             }
           }
-            const height = computePlotHeight();
+            const height = computeAvailableHeightFromTop(container);
             container.style.height = height + 'px';
           const layout = {
             scene:{ aspectmode:'data' },
@@ -264,7 +273,7 @@
           // Reaplicar câmera escolhida após re-render
           if (window.__currentView) applyCameraForView(window.__currentView, true);
           window.addEventListener('resize', ()=>{
-            const h = computePlotHeight();
+            const h = computeAvailableHeightFromTop(container);
             container.style.height = h + 'px';
             Plotly.relayout('plot3d', {height:h});
             Plotly.Plots.resize('plot3d');
@@ -870,18 +879,20 @@
           if (st.maxLayers!=null) { const el=document.getElementById('inpMaxLayers'); if (el) el.value = st.maxLayers?String(st.maxLayers):''; }
         }
       })();
+      layoutSidebar();
       loadFiles();
       renderPrinterControls();
       setupQuickGenerator();
       setInterval(refreshPrinterStatus, 2000);
       refreshPrinterStatus();
+      window.addEventListener('resize', ()=>{ layoutSidebar(); }, { passive:true });
       // Expose renderCurrent for settings modal callbacks
       window.renderCurrent = renderCurrent;
       // -------------------- WebGL renderer (beta) --------------------
       function renderWithWebGL(data, zScale){
         try {
           const container = document.getElementById('plot3d');
-          const height = computePlotHeight();
+          const height = computeAvailableHeightFromTop(container);
           container.style.height = height + 'px';
           // If a Plotly figure is present, purge it to avoid hidden overlays and leaks
           try { if (window.Plotly) { window.Plotly.purge('plot3d'); } } catch(_){}
@@ -904,7 +915,7 @@
           drawWebGL();
           // Resize handling
           const onResize = ()=>{
-            const h = computePlotHeight();
+            const h = computeAvailableHeightFromTop(container);
             container.style.height = h + 'px';
             resizeWebGL();
             drawWebGL();
