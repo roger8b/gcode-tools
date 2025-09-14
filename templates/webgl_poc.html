@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>POC WebGL (GCode Tools)</title>
+    <style>
+      html, body { margin:0; padding:0; height:100%; background:#ffffff; color:#0f172a; font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, sans-serif; }
+      #hud { position:fixed; left:12px; top:12px; background: rgba(255,255,255,0.9); border:1px solid #e5e7eb; border-radius:10px; padding:10px 12px; z-index:10; box-shadow: 0 8px 24px rgba(0,0,0,0.08); min-width:760px; }
+      #hud label { font-size:12px; color:#334155; margin-right:6px; }
+      #hud select, #hud input { background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; border-radius:6px; padding:4px 6px; font-size:12px; }
+      #hud button { background:#0ea5e9; color:#ffffff; border:none; border-radius:8px; padding:6px 10px; font-weight:600; cursor:pointer; }
+      #hud button:hover { background:#0284c7; }
+      #legend { position:fixed; right:12px; top:12px; background: rgba(255,255,255,0.9); border:1px solid #e5e7eb; border-radius:10px; padding:8px 10px; font-size:11px; z-index:10; max-width: 40vw; box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
+      canvas { display:block; width:100%; height:100%; }
+      .chip { display:inline-block; background:#f1f5f9; color:#0f172a; padding:2px 6px; border-radius:999px; margin:2px; border:1px solid #e2e8f0; }
+      .muted { color:#64748b; }
+    </style>
+  </head>
+  <body>
+    <div id="hud">
+      <!-- Linha 1: Arquivo -->
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
+        <label>Arquivo</label>
+        <select id="selFile"></select>
+      </div>
+      <!-- Linha 2: Qualidade + Somente extrusão -->
+      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
+        <label>Qualidade</label>
+        <select id="selDec">
+          <option value="8">Rápido</option>
+          <option value="4" selected>Médio</option>
+          <option value="1">Detalhado</option>
+        </select>
+        <label title="Oculta trajetos sem extrusão (travel)"><input id="chkOnlyExtrusion" type="checkbox" /> Somente extrusão</label>
+      </div>
+      <!-- Linha 3: Escala Z + Camadas (0..N) -->
+      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+        <label title="Exagera a altura visual para destacar camadas finas">Escala Z (exagero)</label>
+        <input id="inpZScale" type="number" step="0.1" min="0.1" value="1" style="width:72px;" />
+        <label title="Sugerir automaticamente com base nas dimensões"><input id="chkAutoZ" type="checkbox" checked /> Auto</label>
+        <label title="Exibe até a camada N">Camadas</label>
+        <input id="rngMaxLayers" type="range" min="0" max="0" value="0" step="1" style="width:160px;" />
+        <span id="lblMaxLayers" class="muted" style="font-size:12px;">todas</span>
+      </div>
+      <div style="margin-top:6px; display:flex; align-items:center; gap:8px;">
+        <div id="progressBar" style="width:220px; height:8px; background:#e5e7eb; border-radius:999px; overflow:hidden; visibility:hidden;">
+          <div id="progressFill" style="height:100%; width:0%; background:#0ea5e9;"></div>
+        </div>
+        <div id="statusText" class="muted" style="font-size:12px;"></div>
+      </div>
+      <div style="margin-top:6px; font-size:12px;" class="muted">Arraste para orbitar • Scroll para zoom • Shift+Arraste para pan</div>
+    </div>
+    <div id="legend"></div>
+    <canvas id="glcanvas"></canvas>
+
+    <script>
+      async function fetchJSON(url, opts){ const r = await fetch(url, opts); if(!r.ok) throw new Error(await r.text()); return await r.json(); }
+
+      // Minimal mat4 utilities (column-major, WebGL-compatible)
+      function mat4Identity(){ return [1,0,0,0,  0,1,0,0,  0,0,1,0,  0,0,0,1]; }
+      function mat4Mul(a,b){
+        const out = new Array(16);
+        for (let i=0;i<4;i++){ // col
+          for (let j=0;j<4;j++){ // row
+            out[i*4 + j] = a[0*4 + j]*b[i*4 + 0] + a[1*4 + j]*b[i*4 + 1] + a[2*4 + j]*b[i*4 + 2] + a[3*4 + j]*b[i*4 + 3];
+          }
+        }
+        return out;
+      }
+      function mat4Perspective(fovy, aspect, near, far){
+        const f = 1.0 / Math.tan(fovy/2);
+        const nf = 1.0 / (near - far);
+        const out = mat4Identity();
+        out[0] = f / aspect;
+        out[5] = f;
+        out[10] = (far + near) * nf;
+        out[11] = -1;
+        out[14] = (2 * far * near) * nf;
+        out[15] = 0;
+        return out;
+      }
+      function mat4Translate(m, v){ const [x,y,z]=v; const t=mat4Identity(); t[12]=x; t[13]=y; t[14]=z; return mat4Mul(m,t); }
+      function mat4RotateX(m, a){ const c=Math.cos(a), s=Math.sin(a); const r=[1,0,0,0,  0,c,s,0,  0,-s,c,0,  0,0,0,1]; return mat4Mul(m,r); }
+      function mat4RotateY(m, a){ const c=Math.cos(a), s=Math.sin(a); const r=[c,0, -s,0,  0,1,0,0,  s,0,c,0,  0,0,0,1]; return mat4Mul(m,r); }
+      function mat4Scale(m, v){ const [x,y,z]=v; const s=[x,0,0,0,  0,y,0,0,  0,0,z,0,  0,0,0,1]; return mat4Mul(m,s); }
+
+      const TURBO=['#30123b','#4145ab','#2a9df4','#22c7d5','#5df25b','#a8f542','#f9f871','#f9a23f','#ed6925','#d12a1b'];
+      function hexToRgb(h){ const n=parseInt(h.slice(1),16); return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255]; }
+
+      const canvas = document.getElementById('glcanvas');
+      const gl = canvas.getContext('webgl', {antialias:true, alpha:false});
+      if (!gl) { alert('WebGL não suportado'); }
+
+      function resize(){ const dpr = Math.min(2, window.devicePixelRatio||1); const w = Math.floor(window.innerWidth*dpr), h = Math.floor(window.innerHeight*dpr); canvas.width=w; canvas.height=h; canvas.style.width=window.innerWidth+'px'; canvas.style.height=window.innerHeight+'px'; gl.viewport(0,0,w,h); }
+      window.addEventListener('resize', resize, {passive:true}); resize();
+
+      // Shaders
+      const VS = `
+        attribute vec3 a_position;
+        uniform mat4 u_mvp;
+        void main(){ gl_Position = u_mvp * vec4(a_position, 1.0); }
+      `;
+      const FS = `
+        precision mediump float;
+        uniform vec3 u_color;
+        void main(){ gl_FragColor = vec4(u_color, 1.0); }
+      `;
+      function compileShader(type, src){ const s=gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+      function createProgram(vs, fs){ const p=gl.createProgram(); gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if(!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; }
+      const prog = createProgram(VS, FS);
+      gl.useProgram(prog);
+      const a_position = gl.getAttribLocation(prog, 'a_position');
+      const u_mvp = gl.getUniformLocation(prog, 'u_mvp');
+      const u_color = gl.getUniformLocation(prog, 'u_color');
+
+      gl.enable(gl.DEPTH_TEST);
+      gl.lineWidth(1);
+
+      let buffers = [];
+      function clearBuffers(){ buffers.forEach(b=>gl.deleteBuffer(b.buf)); buffers=[]; }
+      function addLineBuffer(positions){
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
+        buffers.push({buf, count: positions.length/3});
+        return buffers[buffers.length-1];
+      }
+
+      let scene = { draws: [], bbox: {min:[0,0,0], max:[1,1,1]} };
+      function computeBbox(arrs){
+        let min=[+Infinity,+Infinity,+Infinity], max=[-Infinity,-Infinity,-Infinity];
+        for(const arr of arrs){ const a=arr; for(let i=0;i<a.length;i+=3){ const x=a[i], y=a[i+1], z=a[i+2]; if(!isFinite(x)) continue; if(x<min[0])min[0]=x; if(y<min[1])min[1]=y; if(z<min[2])min[2]=z; if(x>max[0])max[0]=x; if(y>max[1])max[1]=y; if(z>max[2])max[2]=z; } }
+        if(!isFinite(min[0])){ min=[0,0,0]; max=[1,1,1]; }
+        return {min,max};
+      }
+
+      function buildPositionsFromPolyline(x,y,z){
+        const out=[]; let lastValid=false, px=0,py=0,pz=0;
+        for(let i=0;i<x.length;i++){
+          const xi=x[i], yi=y[i], zi=z[i];
+          if (xi==null || yi==null || zi==null){ lastValid=false; continue; }
+          if (!lastValid){ px=xi; py=yi; pz=zi; lastValid=true; continue; }
+          out.push(px,py,pz, xi,yi,zi);
+          px=xi; py=yi; pz=zi;
+        }
+        return new Float32Array(out);
+      }
+
+      async function loadFiles(){
+        const sel = document.getElementById('selFile');
+        sel.innerHTML='';
+        const { files } = await fetchJSON('/api/files');
+        files.forEach((f,i)=>{
+          const opt=document.createElement('option'); opt.value=f.path; opt.textContent=f.label; sel.appendChild(opt);
+        });
+        if (files.length>0) sel.value = files[0].path;
+      }
+
+      function showProgress(pct, msg){
+        const bar = document.getElementById('progressBar');
+        const fill = document.getElementById('progressFill');
+        const txt = document.getElementById('statusText');
+        if (pct == null) { bar.style.visibility='hidden'; txt.textContent=''; return; }
+        bar.style.visibility='visible'; fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+        if (msg) txt.textContent = msg; else txt.textContent = '';
+      }
+
+      let debounceTimer = null;
+      function scheduleRender(ms=200){ clearTimeout(debounceTimer); debounceTimer = setTimeout(()=>{ renderSelected(); }, ms); }
+
+      let cachedData = null; // último dataset baixado
+      let cachedKey = null;
+      let currentLayers = null; // sorted array of distinct layer Zs (raw)
+      async function renderSelected(){
+        try {
+          clearBuffers(); scene.draws=[];
+          const path = document.getElementById('selFile').value;
+          if (!path) { console.warn('Nenhum arquivo selecionado'); return; }
+          const decimate = document.getElementById('selDec').value;
+          let zScale = parseFloat(document.getElementById('inpZScale').value||'1'); if(!(zScale>0)) zScale=1;
+          const onlyExtr = document.getElementById('chkOnlyExtrusion').checked;
+          const layerMaxIdx = parseInt(document.getElementById('rngMaxLayers').value||'0',10) || 0;
+          const colorMode = 'bins';
+          const keyNow = JSON.stringify({path, decimate, onlyExtr});
+          if (!cachedData || cachedKey !== keyNow){
+            const qs = new URLSearchParams({ path, decimate, travel: onlyExtr ? '0' : '1' });
+            showProgress(2, 'Baixando dados...');
+            cachedData = await fetchJSON('/api/segments?'+qs.toString());
+            cachedKey = keyNow;
+            currentLayers = null;
+          }
+          const data = cachedData;
+          showProgress(5, 'Preparando...');
+
+          // Auto Z: sugerir com base nas dimensões
+          if (document.getElementById('chkAutoZ').checked) {
+            const bbox = (function(){
+              let min=[+Infinity,+Infinity,+Infinity], max=[-Infinity,-Infinity,-Infinity];
+              function acc(x,y,z){ for(let i=0;i<x.length;i++){ const xi=x[i], yi=y[i], zi=z[i]; if(xi==null||yi==null||zi==null) continue; if(xi<min[0])min[0]=xi; if(yi<min[1])min[1]=yi; if(zi<min[2])min[2]=zi; if(xi>max[0])max[0]=xi; if(yi>max[1])max[1]=yi; if(zi>max[2])max[2]=zi; } }
+              if (data.travel && data.travel.x) acc(data.travel.x, data.travel.y, data.travel.z);
+              const nb=10; for(let i=0;i<nb;i++){ const b=(data.bins&&(data.bins[String(i)]||data.bins[i]))||null; if(b&&b.x) acc(b.x,b.y,b.z); }
+              const b1 = data.bins && (data.bins['-1']||data.bins[-1]); if (b1&&b1.x) acc(b1.x,b1.y,b1.z);
+              if (!isFinite(min[0])) { min=[0,0,0]; max=[1,1,1]; }
+              return {min,max};
+            })();
+            const dx = Math.max(1e-6, bbox.max[0]-bbox.min[0]);
+            const dy = Math.max(1e-6, bbox.max[1]-bbox.min[1]);
+            const dz = Math.max(1e-6, bbox.max[2]-bbox.min[2]);
+            const xy = Math.max(dx, dy);
+            const raw = 0.5 * (xy / dz);
+            const suggested = Math.max(1, Math.min(12, raw));
+            zScale = suggested;
+            document.getElementById('inpZScale').value = String(suggested.toFixed(1));
+          }
+
+          const arrs=[];
+          // Coleta camadas (Z distintos arredondados a 0.001)
+          function collectLayers(){
+            const S = new Set();
+            function accZ(z){ if(!z) return; for(let i=0;i<z.length;i++){ const v=z[i]; if(v==null) continue; const r = Math.round(v*1000)/1000; S.add(r); } }
+            if (data.travel && data.travel.z) accZ(data.travel.z);
+            const nb=10; for(let i=0;i<nb;i++){ const b=(data.bins&&(data.bins[String(i)]||data.bins[i]))||null; if(b&&b.z) accZ(b.z); }
+            const b1 = data.bins && (data.bins['-1']||data.bins[-1]); if (b1&&b1.z) accZ(b1.z);
+            const out = Array.from(S.values()).sort((a,b)=>a-b);
+            return out;
+          }
+          if (!currentLayers) currentLayers = collectLayers();
+          const totalLayers = currentLayers.length;
+          const layerMaxClamped = (layerMaxIdx>0 ? Math.min(layerMaxIdx, totalLayers) : totalLayers);
+          const zMin = (totalLayers>0 ? (currentLayers[0] || 0) : 0);
+          const zMax = (totalLayers>0 ? (currentLayers[layerMaxClamped-1] || Number.POSITIVE_INFINITY) : Number.POSITIVE_INFINITY);
+          // Build chunk iterator
+          function* chunkIterator(x,y,zRaw,zScaled, chunkPairs, zmin, zmax){
+            let out=[]; let countPairs=0; let hasLast=false, px=0,py=0,pz=0; const N=x.length;
+            for(let i=0;i<N;i++){
+              const xi=x[i], yi=y[i], zi=zScaled[i];
+              const ziRaw=zRaw[i];
+              if (xi==null||yi==null||zi==null){ hasLast=false; continue; }
+              if (!hasLast){ px=xi; py=yi; pz=zi; hasLast=true; continue; }
+              // filtro faixa de camadas [zmin, zmax]
+              const pzRaw = zRaw[i-1];
+              const keep = (ziRaw!=null && pzRaw!=null && ziRaw>=zmin && pzRaw>=zmin && ziRaw<=zmax && pzRaw<=zmax);
+              if (keep){ out.push(px,py,pz, xi,yi,zi); countPairs++; }
+              px=xi; py=yi; pz=zi;
+              if (countPairs>=chunkPairs){ yield new Float32Array(out); out=[]; countPairs=0; }
+            }
+            if (out.length) yield new Float32Array(out);
+          }
+
+          // Progress accounting
+          function estimateTotalPoints(){
+            let total = (data.travel && data.travel.x? data.travel.x.length:0);
+            const nb=10; for(let i=0;i<nb;i++){ const b=(data.bins&&(data.bins[String(i)]||data.bins[i]))||null; if(b&&b.x) total+=b.x.length; }
+            const b1 = data.bins && (data.bins['-1']||data.bins[-1]); if (b1&&b1.x) total+=b1.x.length;
+            return total;
+          }
+          const totalPts = estimateTotalPoints();
+          let donePts = 0;
+          const CHUNK_PAIRS = 50000; // ~100k vértices por buffer
+
+          // Travel in gray
+          if (!onlyExtr && data.travel && data.travel.x && data.travel.x.length){
+            const zRaw = data.travel.z;
+            const zScaled = zRaw.map(v=> v==null? null : v*zScale);
+            for (const chunk of chunkIterator(data.travel.x, data.travel.y, zRaw, zScaled, CHUNK_PAIRS, zMin, zMax)){
+              const b = addLineBuffer(chunk); scene.draws.push({ref:b, color:[0.7,0.7,0.7]}); arrs.push(chunk);
+              donePts += chunk.length/3; showProgress(Math.min(95, (donePts/totalPts)*100), 'Construindo linhas...');
+              await new Promise(requestAnimationFrame);
+            }
+          }
+          // Bins in colors
+          const nb=10;
+          for(let i=0;i<nb;i++){
+            const bin = (data.bins && (data.bins[String(i)]||data.bins[i])) || null;
+            if (!bin || !bin.x || !bin.x.length) continue;
+            const zRaw = bin.z;
+            const z = zRaw.map(v=> v==null? null : v*zScale);
+            const col = hexToRgb(TURBO[Math.min(TURBO.length-1, i)]);
+            for (const chunk of chunkIterator(bin.x, bin.y, zRaw, z, CHUNK_PAIRS, zMin, zMax)){
+              const b = addLineBuffer(chunk); scene.draws.push({ref:b, color:col}); arrs.push(chunk);
+              donePts += chunk.length/3; showProgress(Math.min(97, (donePts/totalPts)*100), 'Construindo linhas...');
+              await new Promise(requestAnimationFrame);
+            }
+          }
+          // Bin -1 (sem F)
+          const b_1 = data.bins && (data.bins['-1'] || data.bins[-1]);
+          if (b_1 && b_1.x && b_1.x.length){
+            const zRaw = b_1.z;
+            const z = zRaw.map(v=> v==null? null : v*zScale);
+            for (const chunk of chunkIterator(b_1.x, b_1.y, zRaw, z, CHUNK_PAIRS, zMin, zMax)){
+              const b = addLineBuffer(chunk); scene.draws.push({ref:b, color:[0.2,0.6,0.9]}); arrs.push(chunk);
+              donePts += chunk.length/3; showProgress(Math.min(99, (donePts/totalPts)*100), 'Construindo linhas...');
+              await new Promise(requestAnimationFrame);
+            }
+          }
+
+          if (!arrs.length) {
+            document.getElementById('legend').innerHTML = '<span class="chip">Nada para exibir</span>';
+            gl.clearColor(1,1,1,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+            return;
+          }
+
+          scene.bbox = computeBbox(arrs);
+          // Atualiza slider (evita sobrescrever enquanto o usuário arrasta)
+          try {
+            const layers = (data.stats && data.stats.layers) ? parseInt(data.stats.layers,10) : (currentLayers? currentLayers.length : null);
+            const r = document.getElementById('rngMaxLayers');
+            const l = document.getElementById('lblMaxLayers');
+            if (layers && layers>0){
+              const curMax = parseInt(r.max,10) || 0;
+              if (layers !== curMax) r.max = String(layers);
+              if (!window.__isAdjustingLayers) {
+                r.value = String(layers);
+                l.textContent = 'todas';
+              } else {
+                l.textContent = (parseInt(r.value,10)>=layers? 'todas' : r.value);
+              }
+            }
+          } catch(_){}
+          updateLegend(data);
+          draw();
+          showProgress(null);
+          // Espessura fixa compatível com WebGL
+          try { gl.lineWidth(1); } catch(_){}
+        } catch (e) {
+          console.error('Falha no render:', e);
+          document.getElementById('legend').innerHTML = '<span class="chip">Erro ao renderizar</span>';
+          showProgress(null);
+        }
+      }
+
+      function updateLegend(data){
+        const el = document.getElementById('legend');
+        const stats = data.stats||{}; const file = data.file||{};
+        el.innerHTML = '';
+        const add = (t)=>{ const d=document.createElement('span'); d.className='chip'; d.textContent=t; el.appendChild(d); };
+        if (file.name) add(file.name);
+        if (stats.segments!=null) add('Segmentos: '+stats.segments);
+        if (stats.layers!=null) add('Camadas: '+stats.layers);
+        if (stats.extrusion_m!=null) add('Extrusão: '+stats.extrusion_m.toFixed(1)+'m');
+        if (stats.travel_m!=null) add('Desloc.: '+stats.travel_m.toFixed(1)+'m');
+      }
+
+      // Simple orbit camera
+      let rotX = 0.6, rotY = -0.8, zoom = 1.6, panX=0, panY=0; // sensible defaults
+      let isDown=false, lastX=0, lastY=0, isPanning=false;
+      canvas.addEventListener('mousedown', (e)=>{ isDown=true; lastX=e.clientX; lastY=e.clientY; isPanning = e.shiftKey; });
+      window.addEventListener('mouseup', ()=>{ isDown=false; });
+      window.addEventListener('mousemove', (e)=>{
+        if (!isDown) return;
+        const dx = (e.clientX - lastX)/window.innerWidth;
+        const dy = (e.clientY - lastY)/window.innerHeight;
+        lastX=e.clientX; lastY=e.clientY;
+        if (isPanning){ panX += dx*2; panY -= dy*2; }
+        else { rotY += dx*3.14; rotX += dy*3.14; }
+        draw();
+      });
+      canvas.addEventListener('wheel', (e)=>{ zoom *= (1 + Math.sign(e.deltaY)*0.1); zoom = Math.max(0.2, Math.min(8, zoom)); draw(); }, {passive:true});
+
+      // Helpers para caixa e eixos
+      function buildBoxLines(bb){
+        const [min,max] = [bb.min, bb.max];
+        const c=[
+          [min[0],min[1],min[2]],[max[0],min[1],min[2]],
+          [min[0],min[1],min[2]],[min[0],max[1],min[2]],
+          [min[0],min[1],min[2]],[min[0],min[1],max[2]],
+          [max[0],max[1],max[2]],[min[0],max[1],max[2]],
+          [max[0],max[1],max[2]],[max[0],min[1],max[2]],
+          [max[0],max[1],max[2]],[max[0],max[1],min[2]],
+          [min[0],max[1],min[2]],[min[0],max[1],max[2]],
+          [min[0],max[1],min[2]],[max[0],max[1],min[2]],
+          [max[0],min[1],min[2]],[max[0],min[1],max[2]],
+          [max[0],min[1],min[2]],[max[0],max[1],min[2]],
+          [min[0],min[1],max[2]],[max[0],min[1],max[2]],
+          [min[0],min[1],max[2]],[min[0],max[1],max[2]],
+        ];
+        return new Float32Array(c.flat());
+      }
+      function buildAxes(bb){
+        const [min,max] = [bb.min, bb.max];
+        const cx=(min[0]+max[0])/2, cy=(min[1]+max[1])/2, cz=(min[2]+max[2])/2;
+        const s = Math.max(max[0]-min[0], max[1]-min[1], (max[2]-min[2])||1) || 1;
+        const l = s*0.6;
+        const ax = new Float32Array([cx,cy,cz, cx+l,cy,cz]);
+        const ay = new Float32Array([cx,cy,cz, cx,cy+l,cz]);
+        const az = new Float32Array([cx,cy,cz, cx,cy,cz+l]);
+        return {ax, ay, az};
+      }
+
+      function draw(){
+        gl.clearColor(1,1,1,1);
+        gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        const aspect = canvas.width / canvas.height;
+        // Ajuste dinâmico de near/far baseado no tamanho do modelo
+        const bb = scene.bbox; const cx=(bb.min[0]+bb.max[0])/2, cy=(bb.min[1]+bb.max[1])/2, cz=(bb.min[2]+bb.max[2])/2;
+        const size = Math.max(bb.max[0]-bb.min[0], bb.max[1]-bb.min[1], (bb.max[2]-bb.min[2])||1) || 1;
+        const near = Math.max(0.01, size/500);
+        const far = Math.max(10, size*20);
+        let P = mat4Perspective(60*Math.PI/180, aspect, near, far);
+        let V = mat4Identity();
+        // Translate to center, then rotate/orbit, then translate back and zoom out
+        V = mat4Translate(V, [0, 0, -size*zoom]);
+        V = mat4RotateX(V, rotX);
+        V = mat4RotateY(V, rotY);
+        V = mat4Translate(V, [panX - cx, panY - cy, -cz]);
+        const MVP = mat4Mul(P, V);
+
+        gl.useProgram(prog);
+        gl.uniformMatrix4fv(u_mvp, false, new Float32Array(MVP));
+        gl.enableVertexAttribArray(a_position);
+        // Caixa de contorno e eixos (delimitar área)
+        const box = addLineBuffer(buildBoxLines(bb));
+        gl.bindBuffer(gl.ARRAY_BUFFER, box.buf);
+        gl.vertexAttribPointer(a_position, 3, gl.FLOAT, false, 0, 0);
+        gl.uniform3fv(u_color, new Float32Array([0.85,0.85,0.85]));
+        gl.drawArrays(gl.LINES, 0, box.count);
+        const axes = buildAxes(bb);
+        const bax = addLineBuffer(axes.ax); gl.bindBuffer(gl.ARRAY_BUFFER, bax.buf); gl.vertexAttribPointer(a_position,3,gl.FLOAT,false,0,0); gl.uniform3fv(u_color,new Float32Array([1,0,0])); gl.drawArrays(gl.LINES,0,bax.count);
+        const bay = addLineBuffer(axes.ay); gl.bindBuffer(gl.ARRAY_BUFFER, bay.buf); gl.vertexAttribPointer(a_position,3,gl.FLOAT,false,0,0); gl.uniform3fv(u_color,new Float32Array([0,0.6,0])); gl.drawArrays(gl.LINES,0,bay.count);
+        const baz = addLineBuffer(axes.az); gl.bindBuffer(gl.ARRAY_BUFFER, baz.buf); gl.vertexAttribPointer(a_position,3,gl.FLOAT,false,0,0); gl.uniform3fv(u_color,new Float32Array([0,0,1])); gl.drawArrays(gl.LINES,0,baz.count);
+        for(const d of scene.draws){
+          gl.bindBuffer(gl.ARRAY_BUFFER, d.ref.buf);
+          gl.vertexAttribPointer(a_position, 3, gl.FLOAT, false, 0, 0);
+          gl.uniform3fv(u_color, new Float32Array(d.color));
+          gl.drawArrays(gl.LINES, 0, d.ref.count);
+        }
+      }
+
+      // init
+      (async function(){
+        await loadFiles();
+        document.getElementById('selFile').addEventListener('change', ()=> { cachedData=null; scheduleRender(50); });
+        // Atualizações com debounce leve
+        document.getElementById('selDec').addEventListener('change', ()=> { cachedData=null; scheduleRender(120); });
+        document.getElementById('chkOnlyExtrusion').addEventListener('change', ()=> { cachedData=null; scheduleRender(120); });
+        const rngLayers = document.getElementById('rngMaxLayers');
+        window.__isAdjustingLayers = false;
+        function onDownLayers(){ window.__isAdjustingLayers=true; }
+        function onUpLayers(){ window.__isAdjustingLayers=false; scheduleRender(80); }
+        // Eventos de arraste
+        ['pointerdown','mousedown','touchstart'].forEach(ev=>{ rngLayers.addEventListener(ev, onDownLayers, {passive:true}); });
+        ['pointerup','mouseup','touchend','touchcancel','mouseleave'].forEach(ev=>{ rngLayers.addEventListener(ev, onUpLayers, {passive:true}); });
+        rngLayers.addEventListener('input', ()=>{ document.getElementById('lblMaxLayers').textContent = (parseInt(rngLayers.value,10)>0? rngLayers.value : 'todas'); });
+        document.getElementById('inpZScale').addEventListener('change', ()=> scheduleRender(0));
+        document.getElementById('chkAutoZ').addEventListener('change', ()=> scheduleRender(0));
+        // auto render do primeiro
+        await renderSelected();
+      })();
+    </script>
+  </body>
+  </html>

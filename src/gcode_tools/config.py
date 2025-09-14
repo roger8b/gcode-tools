@@ -28,6 +28,8 @@ class Config:
     presets: List[dict] | None = None  # each: {label, tool?, bed?, wait?}
     # Visualization
     renderer: str | None = "webgl"  # 'webgl' or 'plotly'
+    # Generator defaults (for Rhino pipeline)
+    generator_defaults: Dict[str, Any] | None = None
     # Placeholder for future fields
     extra: Dict[str, Any] = None  # type: ignore
 
@@ -45,6 +47,15 @@ class Config:
             ]
         if self.home_macro is None:
             self.home_macro = "HOME"
+        if self.generator_defaults is None:
+            self.generator_defaults = {
+                "points_md": "../rhino_gcode_processor/data/samples/pontos_amostra.md",
+                "segments_md": "../rhino_gcode_processor/data/samples/segmentos_amostra.md",
+                "printer_config": "../rhino_gcode_processor/printer_config.yaml",
+                "output_name": "sample_output.gcode",
+                "first_layer_only": False,
+                "advanced_flow": True,
+            }
 
 
 def load_config(path: Path | None = None) -> Config:
@@ -65,8 +76,9 @@ def load_config(path: Path | None = None) -> Config:
     renderer = data.get("renderer") or "webgl"
     if str(renderer).lower() not in ("webgl", "plotly"):
         renderer = "webgl"
+    generator_defaults = data.get("generator_defaults")
     # keep unknown keys for future compatibility
-    known = {"version", "folders", "enabled_folders", "klipper_url", "klipper_api_key", "home_macro", "presets", "renderer"}
+    known = {"version", "folders", "enabled_folders", "klipper_url", "klipper_api_key", "home_macro", "presets", "renderer", "generator_defaults"}
     extra = {k: v for k, v in data.items() if k not in known}
     return Config(
         version=version,
@@ -77,6 +89,7 @@ def load_config(path: Path | None = None) -> Config:
         home_macro=home_macro,
         presets=presets,
         renderer=renderer,
+        generator_defaults=generator_defaults,
         extra=extra,
     )
 

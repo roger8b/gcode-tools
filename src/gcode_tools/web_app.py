@@ -21,6 +21,7 @@ from .moonraker_client import (
     resume_print as mr_resume_print,
     MoonrakerError,
 )
+from .generator.pipeline import run_rhino_pipeline
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -85,6 +86,12 @@ def webgl_poc(request: Request):
     return tpl.render()
 
 
+@app.get("/generator_popup", response_class=HTMLResponse)
+def generator_popup(request: Request):
+    tpl = env.get_template("generator_popup.html")
+    return tpl.render()
+
+
 @app.get("/api/config")
 def api_get_config():
     cfg = load_config()
@@ -96,6 +103,7 @@ def api_get_config():
         "home_macro": cfg.home_macro,
         "presets": cfg.presets or [],
         "renderer": (cfg.renderer or "webgl"),
+        "generator_defaults": cfg.generator_defaults or {},
     }
 
 
@@ -140,6 +148,18 @@ async def api_set_config(request: Request):
         if r not in ("webgl", "plotly"):
             r = "webgl"
         cfg.renderer = r
+    if "generator_defaults" in payload:
+        gd = payload.get("generator_defaults") or {}
+        if not isinstance(gd, dict):
+            gd = {}
+        cfg.generator_defaults = {
+            "points_md": gd.get("points_md") or (cfg.generator_defaults or {}).get("points_md"),
+            "segments_md": gd.get("segments_md") or (cfg.generator_defaults or {}).get("segments_md"),
+            "printer_config": gd.get("printer_config") or (cfg.generator_defaults or {}).get("printer_config"),
+            "output_name": gd.get("output_name") or (cfg.generator_defaults or {}).get("output_name") or "sample_output.gcode",
+            "first_layer_only": bool(gd.get("first_layer_only", (cfg.generator_defaults or {}).get("first_layer_only", False))),
+            "advanced_flow": bool(gd.get("advanced_flow", (cfg.generator_defaults or {}).get("advanced_flow", True))),
+        }
     save_config(cfg)
     return {"ok": True}
 
@@ -614,3 +634,68 @@ def api_print_resume():
         return {"ok": True}
     except MoonrakerError as e:
         raise HTTPException(502, str(e))
+@app.post("/api/generator/rhino")
+async def api_generate_rhino(request: Request):
+    payload = await request.json()
+    points_md = payload.get('points_md')
+    segments_md = payload.get('segments_md')
+    output_name = (payload.get('output_name') or 'output.gcode').strip()
+    target_folder = payload.get('target_folder')
+    first_layer_only = bool(payload.get('first_layer_only', False))
+    advanced_flow = bool(payload.get('advanced_flow', True))
+    config_yaml = payload.get('printer_config')
+    if not points_md or not segments_md or not target_folder:
+        raise HTTPException(400, "points_md, segments_md e target_folder são obrigatórios")
+    # sanitize output name
+    import re
+    if not re.match(r'^[A-Za-z0-9_.-]+$', output_name):
+        raise HTTPException(400, "Nome de arquivo inválido")
+    cfg = load_config()
+    if target_folder not in cfg.enabled_folders:
+        raise HTTPException(403, "Pasta de destino não está habilitada")
+    out_dir = Path(target_folder)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / output_name
+    # Accept inline contents (data) or filesystem paths
+    def _resolve(pstr: str) -> Path:
+        p = Path(pstr)
+        if not p.is_absolute():
+            p = BASE_DIR / p
+        return p
+    def _materialize(value, suffix):
+        p = _resolve(str(value))
+        if p.exists():
+            return p
+        tmp = out_dir / (".gen_" + suffix)
+        tmp.write_text(str(value), encoding='utf-8')
+        return tmp
+    p_points = _materialize(points_md, "points.md")
+    p_segs = _materialize(segments_md, "segments.md")
+    p_cfg = None
+    if config_yaml:
+        cpath = _resolve(str(config_yaml))
+        if cpath.exists():
+            p_cfg = cpath
+        else:
+            tmpc = out_dir / ".gen_printer.yaml"
+            tmpc.write_text(str(config_yaml), encoding='utf-8')
+            p_cfg = tmpc
+    ok = False
+    try:
+        ok = run_rhino_pipeline(p_points, p_segs, out_path, first_layer_only=first_layer_only, clean_temp=True, config_file=str(p_cfg) if p_cfg else None, enable_advanced_flow=advanced_flow)
+    finally:
+        # clean inline temp files
+        for t in (p_points, p_segs):
+            try:
+                if t.name.startswith('.gen_') and t.exists(): t.unlink()
+            except Exception:
+                pass
+        if p_cfg and p_cfg.name.startswith('.gen_'):
+            try:
+                if p_cfg.exists(): p_cfg.unlink()
+            except Exception:
+                pass
+    if not ok:
+        raise HTTPException(500, "Falha na geração do G-code")
+    st = out_path.stat()
+    return {"ok": True, "file": {"path": str(out_path), "name": out_path.name, "size": st.st_size, "mtime": st.st_mtime}}

@@ -17,6 +17,9 @@
       <div class="container mx-auto px-6 py-4 flex justify-between items-center">
         <h1 class="text-2xl font-bold text-slate-800">GCode Tools</h1>
         <div class="flex items-center space-x-2">
+          <button id="btnOpenGenerator" class="flex items-center text-sky-700 hover:text-sky-900">
+            <span class="material-icons">construction</span>
+          </button>
           <button id="btnOpenConfig" class="flex items-center text-slate-600 hover:text-slate-900">
             <span class="material-icons">settings</span>
           </button>
@@ -627,6 +630,14 @@
         bindConfigUI();
       });
 
+      // Generator modal
+      document.getElementById('btnOpenGenerator').addEventListener('click', async () => {
+        const html = await fetch('/generator_popup').then(r=>r.text());
+        const root = document.getElementById('modalRoot');
+        root.innerHTML = html;
+        bindGeneratorUI();
+      });
+
       function closeModal() { document.getElementById('modalRoot').innerHTML=''; }
 
       async function bindConfigUI() {
@@ -740,6 +751,75 @@
           if (window.showToast) showToast('Configurações salvas.', 'success');
           if (window.renderPrinterControls) window.renderPrinterControls();
           if (window.renderCurrent) await renderCurrent();
+        });
+      }
+
+      async function bindGeneratorUI(){
+        const close = ()=>{ const r=document.getElementById('modalRoot'); if (r) r.innerHTML=''; };
+        const btnClose = document.getElementById('genClose'); if (btnClose) btnClose.addEventListener('click', close);
+        const bg = document.getElementById('genBackdrop'); if (bg) bg.addEventListener('click', close);
+        // Load enabled folders and defaults from config
+        try {
+          const [foldersResp, cfg] = await Promise.all([
+            fetchJSON('/api/folders'),
+            fetchJSON('/api/config')
+          ]);
+          const sel = document.getElementById('selTargetFolder'); sel.innerHTML = '';
+          (foldersResp.folders||[]).filter(f=>f.enabled).forEach(f=>{
+            const opt=document.createElement('option'); opt.value=f.path; opt.textContent=f.path; sel.appendChild(opt);
+          });
+          const gd = (cfg && cfg.generator_defaults) ? cfg.generator_defaults : {};
+          const defPoints = gd.points_md || '../rhino_gcode_processor/data/samples/pontos_amostra.md';
+          const defSegs = gd.segments_md || '../rhino_gcode_processor/data/samples/segmentos_amostra.md';
+          const defOut = gd.output_name || 'sample_output.gcode';
+          const defCfg = gd.printer_config || '../rhino_gcode_processor/printer_config.yaml';
+          const defFirst = !!gd.first_layer_only;
+          const defAdv = (gd.advanced_flow===undefined) ? true : !!gd.advanced_flow;
+          document.getElementById('inpPointsPath').value = defPoints;
+          document.getElementById('inpSegmentsPath').value = defSegs;
+          document.getElementById('inpOutputName').value = defOut;
+          document.getElementById('taPrinterCfg').value = defCfg;
+          document.getElementById('chkFirstLayer').checked = defFirst;
+          document.getElementById('chkAdvancedFlow').checked = defAdv;
+          // Choose first enabled folder by default
+          if (sel.options.length>0) sel.selectedIndex = 0;
+        } catch (e) { console.error(e); }
+        const btn = document.getElementById('btnGenerate');
+        btn.addEventListener('click', async ()=>{
+          const sel = document.getElementById('selTargetFolder');
+          const output = document.getElementById('inpOutputName').value.trim() || 'output.gcode';
+          const firstLayer = document.getElementById('chkFirstLayer').checked;
+          const adv = document.getElementById('chkAdvancedFlow').checked;
+          const taP = document.getElementById('taPoints').value.trim();
+          const taS = document.getElementById('taSegments').value.trim();
+          const pPath = document.getElementById('inpPointsPath').value.trim();
+          const sPath = document.getElementById('inpSegmentsPath').value.trim();
+          const yaml = document.getElementById('taPrinterCfg').value.trim();
+          const target = sel.value;
+          if (!target) { showToast('Selecione a pasta de destino.', 'warn'); return; }
+          if (!taP && !pPath) { showToast('Forneça Pontos (MD) via conteúdo ou caminho.', 'warn'); return; }
+          if (!taS && !sPath) { showToast('Forneça Segmentos (MD) via conteúdo ou caminho.', 'warn'); return; }
+          const payload = {
+            points_md: taP || pPath,
+            segments_md: taS || sPath,
+            printer_config: yaml || null,
+            output_name: output,
+            target_folder: target,
+            first_layer_only: firstLayer,
+            advanced_flow: adv,
+          };
+          btn.disabled = true; const original = btn.textContent; btn.textContent = 'Gerando...';
+          try {
+            const resp = await fetchJSON('/api/generator/rhino', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+            showToast('G-code gerado com sucesso.', 'success');
+            close();
+            await loadFiles();
+            if (resp && resp.file && resp.file.path) {
+              const label = labelOf(resp.file.path);
+              await selectFile(resp.file.path, label);
+            }
+          } catch(e){ console.error(e); showToast('Falha ao gerar G-code: '+e, 'error'); }
+          finally { btn.disabled = false; btn.textContent = original; }
         });
       }
 

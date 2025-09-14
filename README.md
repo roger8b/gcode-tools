@@ -20,6 +20,7 @@ Uso
 - Botão de configurações (⚙️) no topo abre o modal de tela inteira:
   - Diretórios: adicionar, habilitar/desabilitar e remover.
   - Klipper: configurar `klipper_url` e `klipper_api_key` (opcional). Salve e feche.
+- Footer: barra de ferramentas de ajustes da impressora (presets configuráveis e macro Home).
 
 Configuração local
 - Arquivo `./.gcode-tools.json` na raiz do projeto. Exemplo:
@@ -37,6 +38,8 @@ Integração com Klipper (Moonraker)
 - Envio: botão “Enviar” faz upload para `root=gcodes` (`/server/files/upload`).
 - Início de impressão: “Enviar e Iniciar” chama `/printer/print/start` com `filename` (faz fallback `gcodes/filename`).
 - Pré‑cheque: a UI valida `klipper_url` e abre o modal de configurações se estiver faltando.
+- Aquecimento: endpoint `/api/heat` envia script G-code (M104/M140 ou M109/M190 se `wait=true`). A UI cria botões para cada preset configurado.
+ - Home: endpoint `/api/home` envia a macro configurada (ex.: `HOME`); UI tem botão “Home”.
 
 Visualização 3D
 - Travel (não‑extrusão) em cinza.
