@@ -86,10 +86,7 @@ def webgl_poc(request: Request):
     return tpl.render()
 
 
-@app.get("/generator_popup", response_class=HTMLResponse)
-def generator_popup(request: Request):
-    tpl = env.get_template("generator_popup.html")
-    return tpl.render()
+# (generator_popup removed — generation now handled via sidebar UI only)
 
 
 @app.get("/api/config")
