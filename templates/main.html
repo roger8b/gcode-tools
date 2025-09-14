@@ -823,7 +823,7 @@
         const u_color = gl.getUniformLocation(prog, 'u_color');
         gl.enable(gl.DEPTH_TEST);
         // Camera/control state
-        const ctrl = { yaw: 0.8, pitch: 0.6, dist: 3.2, panX: 0, panY: 0, dragging: false, mode: 'orbit', lastX: 0, lastY: 0 };
+        const ctrl = { yaw: 0.8, pitch: 0.6, dist: 3.0, distFit: 3.0, fov: 50*Math.PI/180, userDistSet:false, panX: 0, panY: 0, dragging: false, mode: 'orbit', lastX: 0, lastY: 0 };
         window.__glState = { gl, prog, a_position, u_mvp, u_color, canvas, draws: [], bbox:null, view:'iso', ctrl };
         resizeWebGL();
 
@@ -861,6 +861,7 @@
           const st = window.__glState; if (!st) return;
           const k = Math.exp(e.deltaY * 0.001);
           st.ctrl.dist *= k;
+          st.ctrl.userDistSet = true;
           if (st.ctrl.dist < 1.2) st.ctrl.dist = 1.2;
           if (st.ctrl.dist > 30)  st.ctrl.dist = 30;
           drawWebGL();
@@ -926,7 +927,7 @@
         const cx = (minx+maxx)/2, cy=(miny+maxy)/2, cz=(minz+maxz)/2;
         const sx = maxx-minx, sy=maxy-miny, sz=maxz-minz;
         const smax = Math.max(1e-6, Math.max(sx, sy, sz));
-        const scale = 2.2 / smax; // fit slightly inside clip volume
+        const scale = 2.0 / smax; // normalize largest dimension to 2.0 units
         const { gl, a_position } = st;
         // Build GL buffers
         st.draws = draws.map(d=>{
@@ -944,8 +945,11 @@
         st.bbox = { min:[minx,miny,minz], max:[maxx,maxy,maxz] };
         // Reset pan to center the new model; keep distance and orientation
         st.ctrl.panX = 0; st.ctrl.panY = 0;
-        // If dist is NaN or not set, reset to default pleasant distance
-        if (!(st.ctrl.dist > 0)) st.ctrl.dist = 3.0;
+        // Recompute a good fit distance if user hasn't set a custom one
+        const rFit = 1.05; // normalized half-extent after scale
+        const distFit = rFit / Math.tan(st.ctrl.fov/2);
+        st.ctrl.distFit = Math.min(30, Math.max(1.2, distFit));
+        if (!st.ctrl.userDistSet) st.ctrl.dist = st.ctrl.distFit;
         // Prepare attribute pointer (static setup)
         if (st.draws.length){
           gl.bindBuffer(gl.ARRAY_BUFFER, st.draws[0].buf);
@@ -957,10 +961,26 @@
       function mat4Identity(){ return [1,0,0,0,  0,1,0,0,  0,0,1,0,  0,0,0,1]; }
       function mat4Mul(a,b){ const o=new Array(16); for(let i=0;i<4;i++){ for(let j=0;j<4;j++){ o[i*4+j]=a[0*4+j]*b[i*4+0]+a[1*4+j]*b[i*4+1]+a[2*4+j]*b[i*4+2]+a[3*4+j]*b[i*4+3]; } } return o; }
       function mat4Perspective(fovy, aspect, near, far){ const f=1/Math.tan(fovy/2), nf=1/(near-far); const o=mat4Identity(); o[0]=f/aspect; o[5]=f; o[10]=(far+near)*nf; o[11]=-1; o[14]=(2*far*near)*nf; o[15]=0; return o; }
-      function mat4Translate(m,v){ const [x,y,z]=v; const t=mat4Identity(); t[12]=x; t[13]=y; t[14]=z; return mat4Mul(m,t); }
-      function mat4RotateX(m,a){ const c=Math.cos(a),s=Math.sin(a); const r=[1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]; return mat4Mul(m,r); }
-      function mat4RotateY(m,a){ const c=Math.cos(a),s=Math.sin(a); const r=[c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]; return mat4Mul(m,r); }
       function hexToRgb(h){ const n=parseInt(h.slice(1),16); return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255]; }
+      function normalize(v){ const l=Math.hypot(v[0],v[1],v[2]); return l? [v[0]/l, v[1]/l, v[2]/l] : [0,0,0]; }
+      function cross(a,b){ return [ a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0] ]; }
+      function dot(a,b){ return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
+      function addVec(a,b){ return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+      function subVec(a,b){ return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+      function scaleVec(a,s){ return [a[0]*s, a[1]*s, a[2]*s]; }
+      function lookAt(eye, target, up){
+        const zaxis = normalize([ eye[0]-target[0], eye[1]-target[1], eye[2]-target[2] ]); // camera forward
+        let xaxis = normalize(cross(up, zaxis));
+        const yaxis = cross(zaxis, xaxis);
+        const out = mat4Identity();
+        out[0] = xaxis[0]; out[4] = xaxis[1]; out[8]  = xaxis[2];
+        out[1] = yaxis[0]; out[5] = yaxis[1]; out[9]  = yaxis[2];
+        out[2] = zaxis[0]; out[6] = zaxis[1]; out[10] = zaxis[2];
+        out[12] = -(xaxis[0]*eye[0] + xaxis[1]*eye[1] + xaxis[2]*eye[2]);
+        out[13] = -(yaxis[0]*eye[0] + yaxis[1]*eye[1] + yaxis[2]*eye[2]);
+        out[14] = -(zaxis[0]*eye[0] + zaxis[1]*eye[1] + zaxis[2]*eye[2]);
+        return out;
+      }
 
       function drawWebGL(){
         const st = window.__glState; if (!st) return;
@@ -968,16 +988,24 @@
         gl.clearColor(1,1,1,1);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         const aspect = gl.canvas.width / Math.max(1, gl.canvas.height);
-        let m = mat4Identity();
-        // Apply orbit camera angles (yaw around Y, pitch around X)
-        m = mat4RotateX(m, st.ctrl.pitch);
-        m = mat4RotateY(m, st.ctrl.yaw);
-        // Pan in view space
-        m = mat4Translate(m, [st.ctrl.panX, st.ctrl.panY, 0]);
-        let p = mat4Perspective(50*Math.PI/180, aspect, 0.01, 100.0);
-        // Pull back a bit
-        let mv = mat4Translate(m, [0,0,-st.ctrl.dist]);
-        const mvp = mat4Mul(p, mv);
+        let p = mat4Perspective(st.ctrl.fov, aspect, 0.01, 100.0);
+        // Camera position from spherical (yaw around Z; pitch around X)
+        const r = st.ctrl.dist;
+        const cy = st.ctrl.yaw, cx = st.ctrl.pitch;
+        const cam = [ r*Math.cos(cx)*Math.cos(cy), r*Math.cos(cx)*Math.sin(cy), r*Math.sin(cx) ];
+        // Build pan offset in world using camera right/up
+        const tgt = [0,0,0];
+        const d = normalize(subVec(tgt, cam));
+        let up = [0,0,1];
+        // Avoid degeneracy when near top: tweak up vector a bit
+        if (Math.abs(dot(d, up)) > 0.98) up = [0,1,0];
+        const right = normalize(cross(d, up));
+        const realUp = cross(right, d);
+        const panOffset = addVec(scaleVec(right, st.ctrl.panX), scaleVec(realUp, st.ctrl.panY));
+        const camP = addVec(cam, panOffset);
+        const tgtP = addVec(tgt, panOffset);
+        const v = lookAt(camP, tgtP, realUp);
+        const mvp = mat4Mul(p, v);
         gl.uniformMatrix4fv(u_mvp, false, new Float32Array(mvp));
         // Draw each series
         st.draws.forEach(d=>{
@@ -993,12 +1021,13 @@
         st.view = view;
         // Reset to canonical angles for each view; keep distance and pan
         if (view === 'top'){
-          st.ctrl.yaw = 0.0; st.ctrl.pitch = Math.PI/2;
+          st.ctrl.yaw = 0.0; st.ctrl.pitch = Math.PI/2 - 0.01;
         } else if (view === 'front'){
-          st.ctrl.yaw = 0.0; st.ctrl.pitch = 0.0;
-        } else {
+          st.ctrl.yaw = Math.PI/2; st.ctrl.pitch = 0.25;
+        } else { // iso
           st.ctrl.yaw = 0.8; st.ctrl.pitch = 0.6;
         }
+        if (!st.ctrl.userDistSet) st.ctrl.dist = st.ctrl.distFit;
         drawWebGL();
       }
     </script>
