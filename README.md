@@ -1,57 +1,68 @@
 GCode Tools (Web)
 =================
 
-Aplicação web em FastAPI para visualizar G-code em 3D (Plotly JS), gerenciar diretórios com arquivos, e enviar para Klipper (Moonraker).
+Aplicação web em FastAPI para visualizar G-code em 3D (Plotly/WebGL), gerenciar diretórios com arquivos e enviar para Klipper (Moonraker). Agora inclui um pipeline genérico de geração de G-code a partir de arquivos Markdown (pontos/segmentos) — totalmente integrado à UI.
+
+Principais recursos
+- Visualização 3D: Plotly ou WebGL (padrão), com vistas rápidas (Topo/Frente/Isométrico), qualidade ajustável, corte até camada e escala Z.
+- Gestão de arquivos: múltiplas pastas, habilitação por pasta e listagem por data de modificação.
+- Envio/Impressão: integração com Moonraker (upload, iniciar, pausar, continuar, cancelar), presets de aquecimento, macro de Home e modo Keep Warm.
+- Geração de G-code: conversão de MD→CSV→G-code com opções de “Primeira camada apenas” e “Fluxo avançado”, persistindo padrões na configuração.
 
 Requisitos
 - Python 3.12+
 - uv (gerenciador de pacotes)
 
 Instalação
-- Dentro da pasta `gcode-tools`, as dependências já estão no `pyproject.toml`. Se precisar reinstalar: `uv sync`
+- Dentro da pasta `gcode-tools`, execute: `uv sync`
 
 Como executar (Web)
 - `uv run gcode-tools-web`
 - Acesse: `http://127.0.0.1:8000/`
 
-Uso
-- Coluna esquerda: lista os arquivos `.gcode`/`.gco`/`.nc` dos diretórios habilitados.
-- Coluna direita: toolbar (Atualizar, Enviar, Enviar e Iniciar), nome do arquivo, visualizador 3D e chips de estatísticas.
-- Botão de configurações (⚙️) no topo abre o modal de tela inteira:
-  - Diretórios: adicionar, habilitar/desabilitar e remover.
-  - Klipper: configurar `klipper_url` e `klipper_api_key` (opcional). Salve e feche.
-- Footer: barra de ferramentas de ajustes da impressora (presets configuráveis e macro Home).
+Uso rápido
+- Selecione uma pasta de G-code em Configurações (⚙️) e salve.
+- Escolha um arquivo na lista esquerda para visualizar em 3D.
+- Use os botões Upload/Imprimir para enviar via Moonraker (configure URL/API Key nas Configurações).
+- Para gerar G-code a partir de MD: clique na chave inglesa (Gerar), preencha pontos/segmentos e o destino, e clique em Gerar.
 
 Configuração local
-- Arquivo `./.gcode-tools.json` na raiz do projeto. Exemplo:
-  ```json
-  {
-    "version": 1,
-    "folders": ["/caminho/um", "/caminho/dois"],
-    "enabled_folders": ["/caminho/um"],
-    "klipper_url": "http://192.168.0.122:4040",
-    "klipper_api_key": "opcional"
-  }
-  ```
-
-Integração com Klipper (Moonraker)
-- Envio: botão “Enviar” faz upload para `root=gcodes` (`/server/files/upload`).
-- Início de impressão: “Enviar e Iniciar” chama `/printer/print/start` com `filename` (faz fallback `gcodes/filename`).
-- Pré‑cheque: a UI valida `klipper_url` e abre o modal de configurações se estiver faltando.
-- Aquecimento: endpoint `/api/heat` envia script G-code (M104/M140 ou M109/M190 se `wait=true`). A UI cria botões para cada preset configurado.
- - Home: endpoint `/api/home` envia a macro configurada (ex.: `HOME`); UI tem botão “Home”.
+- Arquivo `./.gcode-tools.json` na raiz do projeto. Campos principais:
+  - `folders`, `enabled_folders`: gerenciamento de diretórios.
+  - `klipper_url`, `klipper_api_key`: integração Moonraker.
+  - `home_macro`, `presets`: ajustes rápidos (HOME, aquecimento com M104/M109/M140/M190).
+  - `renderer`: `webgl` (padrão) ou `plotly`.
+  - `generator_defaults`: caminhos/flags padrão para a geração de G-code.
 
 Visualização 3D
-- Travel (não‑extrusão) em cinza.
-- Extrusão por velocidade (bins em mm/s) com paleta Turbo; legenda horizontal mostra as faixas.
-- Área adaptativa (≈60% da altura da janela); reage ao resize.
+- Travel em cinza; extrusão colorida por faixas de velocidade (mm/s).
+- WebGL: câmera com órbita (arraste), pan (Shift+arraste) e zoom (roda). Plotly permanece disponível como opção.
 
-CLI
-- `uv run gcode-tools` mostra instruções de uso.
+Integração com Klipper (Moonraker)
+- Upload: `/server/files/upload` (root `gcodes`).
+- Imprimir: `/printer/print/start` com fallback `gcodes/filename`.
+- Aquecimento: `/api/heat` troca entre M10x/M19x conforme `wait`.
+- Home: `/api/home` executa macro configurada (ex.: `HOME`).
+- Status: `/api/status` retorna temperaturas, progresso e ETA estimado.
+
+Geração de G-code (MD → G-code)
+- Endpoint: `POST /api/generator` e modal “Gerar G-code”.
+- Entradas: `points_md`, `segments_md` (conteúdo inline ou caminho), `printer_config` (YAML inline ou caminho), `target_folder`, `output_name`, `first_layer_only`, `advanced_flow`.
+- Saída: metadados do arquivo gerado e seleção automática na UI.
+
+Documentação
+- Consulte a pasta `docs/` para guias detalhados:
+  - `docs/instalacao.md`: instalação e execução.
+  - `docs/configuracao.md`: `.gcode-tools.json`, Moonraker, presets e renderer.
+  - `docs/uso.md`: navegação, visualização, aquecimento e geração.
+  - `docs/api.md`: endpoints e parâmetros.
+  - `docs/pipeline_geracao.md`: fluxo de MD→CSV→G-code e exemplos.
+  - `docs/troubleshooting.md`: problemas comuns e soluções.
 
 Desenvolvimento
 - Servidor com reload: `uv run gcode-tools-web`
-- Templates em `templates/` (baseados no mock). Código do servidor em `src/gcode_tools/web_app.py`.
+- UI em `templates/`; backend em `src/gcode_tools/web_app.py` e gerador em `src/gcode_tools/generator/`.
 
-Observação
-- Toda a configuração antiga em Streamlit foi removida. A interface segue o mock e roda via FastAPI + Jinja2 + Plotly JS.
+Notas
+- Renderer padrão é WebGL; altere em Configurações se preferir Plotly.
+- A UI e a API não dependem do Rhino/Grasshopper, embora formatos de MD gerados por eles sejam suportados.
