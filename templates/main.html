@@ -820,8 +820,53 @@
         const u_mvp = gl.getUniformLocation(prog, 'u_mvp');
         const u_color = gl.getUniformLocation(prog, 'u_color');
         gl.enable(gl.DEPTH_TEST);
-        window.__glState = { gl, prog, a_position, u_mvp, u_color, canvas, draws: [], bbox:null, view:'iso' };
+        // Camera/control state
+        const ctrl = { yaw: 0.8, pitch: 0.6, dist: 3.2, panX: 0, panY: 0, dragging: false, mode: 'orbit', lastX: 0, lastY: 0 };
+        window.__glState = { gl, prog, a_position, u_mvp, u_color, canvas, draws: [], bbox:null, view:'iso', ctrl };
         resizeWebGL();
+
+        // Mouse controls: orbit (drag), pan (Shift+drag), zoom (wheel)
+        function onDown(e){
+          e.preventDefault();
+          const st = window.__glState; if (!st) return;
+          st.ctrl.dragging = true;
+          st.ctrl.mode = (e.shiftKey ? 'pan' : 'orbit');
+          st.ctrl.lastX = e.clientX; st.ctrl.lastY = e.clientY;
+        }
+        function onMove(e){
+          const st = window.__glState; if (!st || !st.ctrl.dragging) return;
+          const dx = e.clientX - st.ctrl.lastX;
+          const dy = e.clientY - st.ctrl.lastY;
+          st.ctrl.lastX = e.clientX; st.ctrl.lastY = e.clientY;
+          if (st.ctrl.mode === 'pan'){
+            // Pan in normalized space
+            const s = 0.003;
+            st.ctrl.panX += dx * s;
+            st.ctrl.panY -= dy * s;
+          } else {
+            // Orbit yaw/pitch
+            st.ctrl.yaw += dx * 0.005;
+            st.ctrl.pitch += dy * 0.005;
+            const lim = Math.PI/2 - 0.05;
+            if (st.ctrl.pitch >  lim) st.ctrl.pitch =  lim;
+            if (st.ctrl.pitch < -lim) st.ctrl.pitch = -lim;
+          }
+          drawWebGL();
+        }
+        function onUp(){ const st=window.__glState; if (!st) return; st.ctrl.dragging=false; }
+        function onWheel(e){
+          e.preventDefault();
+          const st = window.__glState; if (!st) return;
+          const k = Math.exp(e.deltaY * 0.001);
+          st.ctrl.dist *= k;
+          if (st.ctrl.dist < 1.2) st.ctrl.dist = 1.2;
+          if (st.ctrl.dist > 30)  st.ctrl.dist = 30;
+          drawWebGL();
+        }
+        canvas.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+        canvas.addEventListener('wheel', onWheel, { passive:false });
       }
 
       function resizeWebGL(){
@@ -918,18 +963,14 @@
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         const aspect = gl.canvas.width / Math.max(1, gl.canvas.height);
         let m = mat4Identity();
-        // Basic isometric-like default
-        if (st.view === 'top'){
-          m = mat4RotateX(m, Math.PI/2);
-        } else if (st.view === 'front'){
-          m = mat4RotateX(m, 0);
-        } else { // iso
-          m = mat4RotateX(m, 0.6);
-          m = mat4RotateY(m, 0.8);
-        }
+        // Apply orbit camera angles (yaw around Y, pitch around X)
+        m = mat4RotateX(m, st.ctrl.pitch);
+        m = mat4RotateY(m, st.ctrl.yaw);
+        // Pan in view space
+        m = mat4Translate(m, [st.ctrl.panX, st.ctrl.panY, 0]);
         let p = mat4Perspective(50*Math.PI/180, aspect, 0.01, 100.0);
         // Pull back a bit
-        let mv = mat4Translate(m, [0,0,-3.2]);
+        let mv = mat4Translate(m, [0,0,-st.ctrl.dist]);
         const mvp = mat4Mul(p, mv);
         gl.uniformMatrix4fv(u_mvp, false, new Float32Array(mvp));
         // Draw each series
@@ -941,7 +982,19 @@
         });
       }
 
-      function webglApplyView(view){ const st=window.__glState; if (!st) return; st.view = view; drawWebGL(); }
+      function webglApplyView(view){
+        const st=window.__glState; if (!st) return;
+        st.view = view;
+        // Reset to canonical angles for each view; keep distance and pan
+        if (view === 'top'){
+          st.ctrl.yaw = 0.0; st.ctrl.pitch = Math.PI/2;
+        } else if (view === 'front'){
+          st.ctrl.yaw = 0.0; st.ctrl.pitch = 0.0;
+        } else {
+          st.ctrl.yaw = 0.8; st.ctrl.pitch = 0.6;
+        }
+        drawWebGL();
+      }
     </script>
   </body>
 </html>
