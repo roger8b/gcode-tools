@@ -21,7 +21,7 @@ from .moonraker_client import (
     resume_print as mr_resume_print,
     MoonrakerError,
 )
-from .generator.pipeline import run_rhino_pipeline
+from .generator.pipeline import run_generator_pipeline
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -634,8 +634,8 @@ def api_print_resume():
         return {"ok": True}
     except MoonrakerError as e:
         raise HTTPException(502, str(e))
-@app.post("/api/generator/rhino")
-async def api_generate_rhino(request: Request):
+@app.post("/api/generator")
+async def api_generate(request: Request):
     payload = await request.json()
     points_md = payload.get('points_md')
     segments_md = payload.get('segments_md')
@@ -682,7 +682,7 @@ async def api_generate_rhino(request: Request):
             p_cfg = tmpc
     ok = False
     try:
-        ok = run_rhino_pipeline(p_points, p_segs, out_path, first_layer_only=first_layer_only, clean_temp=True, config_file=str(p_cfg) if p_cfg else None, enable_advanced_flow=advanced_flow)
+        ok = run_generator_pipeline(p_points, p_segs, out_path, first_layer_only=first_layer_only, clean_temp=True, config_file=str(p_cfg) if p_cfg else None, enable_advanced_flow=advanced_flow)
     finally:
         # clean inline temp files
         for t in (p_points, p_segs):

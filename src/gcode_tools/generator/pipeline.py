@@ -9,7 +9,7 @@ from .converter import convert_points_md_to_csv, convert_segments_md_to_csv
 from .basic_generator import BasicGCodeGenerator
 
 
-def run_rhino_pipeline(
+def run_generator_pipeline(
     points_md: str | Path,
     segments_md: str | Path,
     output_gcode: str | Path,

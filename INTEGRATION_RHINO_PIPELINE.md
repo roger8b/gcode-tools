@@ -1,8 +1,8 @@
-Integração Completa: Rhino G‑Code Processor → gcode-tools (absorção)
+Integração Completa: Pipeline de G‑code → gcode-tools (absorção)
 ===============================================================
 
 Objetivo
-- Absorver as funcionalidades do Rhino G‑Code Processor dentro do gcode-tools, permitindo que o usuário:
+- Absorver as funcionalidades do pipeline de geração de G‑code dentro do gcode-tools, permitindo que o usuário:
   - Carregue arquivos MD exportados do Grasshopper (pontos/segmentos) ou envie conteúdo inline.
   - Converta MD → CSV → G-code com controle de fluxo (básico/avançado) e validação.
   - Salve o .gcode diretamente nas pastas habilitadas do gcode-tools.
@@ -16,14 +16,14 @@ Resumo de Arquitetura Alvo
     - `flow_advanced.py`: suavização/planejamento/lookahead de fluxo (port do algoritmo atual).
     - `generator.py`: geração de G-code (básico + integração com fluxo avançado) e validação.
   - Endpoints REST:
-    - `POST /api/generator/rhino`: executa pipeline e escreve o .gcode na pasta de destino.
+    - `POST /api/generator`: executa pipeline e escreve o .gcode na pasta de destino.
     - Opcional: `GET /api/generator/jobs/:id` (assíncrono), `GET /api/generator/presets`.
 - Configuração:
   - `./.gcode-tools.json` mantém runtime (pastas, Moonraker, UI). 
   - `printer_config.yaml` continua como fonte da geração (parâmetros de impressão/material/flow/klipper). 
   - UI permite escolher/editar o caminho do `printer_config.yaml` (ou fazer upload) e alternar “Fluxo avançado”.
 - UI (Jinja + Tailwind):
-  - Modal “Gerar G-code (Grasshopper)” com seleção de arquivos MD (pontos/segmentos), destino (pasta habilitada), flags (primeira camada, fluxo avançado), config YAML.
+  - Modal “Gerar G-code” com seleção de arquivos MD (pontos/segmentos), destino (pasta habilitada), flags (primeira camada, fluxo avançado), config YAML.
   - Após gerar, força refresh da lista e seleciona o novo arquivo.
 
 Dependências
@@ -32,7 +32,7 @@ Dependências
   - (Opcional) pytest para testes básicos do pipeline integrado.
 
 Modelo de Dados (entrada/saída)
-- Input (JSON `POST /api/generator/rhino`):
+- Input (JSON `POST /api/generator`):
   - `points_md`: caminho absoluto válido OU conteúdo inline (string) do MD de pontos.
   - `segments_md`: caminho absoluto válido OU conteúdo inline (string) do MD de segmentos.
   - `printer_config`: caminho YAML opcional; se ausente, usar padrão configurado no app.
@@ -105,4 +105,3 @@ Checklist Técnico
 
 Conclusão
 - Absorver o pipeline no gcode-tools centraliza a experiência: geração, visualização e impressão no mesmo app. O MVP proposto é simples de implementar e evolui facilmente para um modelo assíncrono com melhor UX.
-

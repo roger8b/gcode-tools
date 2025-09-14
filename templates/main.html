@@ -810,7 +810,7 @@
           };
           btn.disabled = true; const original = btn.textContent; btn.textContent = 'Gerando...';
           try {
-            const resp = await fetchJSON('/api/generator/rhino', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+            const resp = await fetchJSON('/api/generator', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
             showToast('G-code gerado com sucesso.', 'success');
             close();
             await loadFiles();
