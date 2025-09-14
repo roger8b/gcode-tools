@@ -23,7 +23,7 @@
         </div>
       </div>
     </header>
-    <main class="container mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <main class="container mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-8 pb-24">
       <aside class="lg:col-span-1 bg-white p-6 rounded-xl shadow-sm">
         <h2 class="text-xl font-semibold text-slate-800 mb-1">Visualizador 3D de G-code</h2>
         <p class="text-slate-600 mb-4">Selecione o arquivo</p>
@@ -31,38 +31,60 @@
       </aside>
       <section class="lg:col-span-2 space-y-8">
         <div class="bg-white p-6 rounded-xl shadow-sm">
-          <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4">
+          <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-2">
             <div class="flex-grow"></div>
             <div class="flex items-center gap-2 mt-4 sm:mt-0 flex-wrap justify-end">
               <label class="text-sm text-slate-700 flex items-center gap-1">
-                Qualidade
-                <select id="selQuality" class="form-select text-sm">
-                  <option value="8">Rápido</option>
-                  <option value="4" selected>Médio</option>
-                  <option value="1">Detalhado</option>
-                </select>
-              </label>
-              <label class="text-sm text-slate-700 flex items-center gap-1">
-                Travel
+                Deslocamento
                 <input id="chkTravel" type="checkbox" class="h-4 w-4" checked />
               </label>
-              <label class="text-sm text-slate-700 flex items-center gap-1">
-                Até camada
-                <input id="inpMaxLayers" type="number" min="0" placeholder="todas" class="form-input w-24 text-sm" />
-              </label>
-              <button id="btnRefresh" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2 px-4 rounded-lg flex items-center">
-                <span class="material-icons mr-2">refresh</span>
+              <button id="btnRefresh" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2 px-4 rounded-lg flex items-center min-w-[160px] justify-center">
+                <span class="material-icons mr-2 text-[20px]">refresh</span>
                 Atualizar
               </button>
-              <button id="btnSend" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-4 rounded-lg flex items-center">
-                <span class="material-icons mr-2">send</span>
-                Enviar
+              <button id="btnSend" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-4 rounded-lg flex items-center min-w-[160px] justify-center" data-mode="upload">
+                <span class="material-icons mr-2 text-[20px]">file_upload</span>
+                Upload
               </button>
-              <button id="btnSendStart" class="bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-4 rounded-lg flex items-center">
-                <span class="material-icons mr-2">play_arrow</span>
-                Enviar e Iniciar
+              <button id="btnSendStart" class="bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-4 rounded-lg flex items-center min-w-[160px] justify-center">
+                <span class="material-icons mr-2 text-[20px]">print</span>
+                Imprimir
               </button>
             </div>
+          </div>
+          <!-- Segunda linha: Vista + Qualidade + Até camada + Escala Z -->
+          <div class="flex items-center justify-end mb-4 w-full gap-4 flex-wrap">
+            <div class="flex items-center gap-2">
+              <span class="text-sm text-slate-700">Vista</span>
+              <div class="inline-flex rounded-md shadow-sm overflow-hidden border border-slate-300">
+                <button id="btnViewTop" class="px-2 py-1 text-sm bg-white hover:bg-slate-50">Topo</button>
+                <button id="btnViewFront" class="px-2 py-1 text-sm bg-white hover:bg-slate-50 border-l border-slate-300">Frente</button>
+                <button id="btnViewIso" class="px-2 py-1 text-sm bg-white hover:bg-slate-50 border-l border-slate-300">Isométrico</button>
+              </div>
+            </div>
+            <label class="text-sm text-slate-700 flex items-center gap-2">
+              Render
+              <select id="selRenderer" class="form-select text-sm">
+                <option value="plotly" selected>Plotly</option>
+                <option value="webgl">WebGL (beta)</option>
+              </select>
+            </label>
+            <label class="text-sm text-slate-700 flex items-center gap-2">
+              Qualidade
+              <select id="selQuality" class="form-select text-sm">
+                <option value="8">Rápido</option>
+                <option value="4" selected>Médio</option>
+                <option value="1">Detalhado</option>
+              </select>
+            </label>
+            <label class="text-sm text-slate-700 flex items-center gap-2">
+              Até camada
+              <input id="inpMaxLayers" type="number" min="0" placeholder="todas" class="form-input w-24 text-sm" />
+            </label>
+            <label class="text-sm text-slate-700 flex items-center gap-2">
+              Escala Z
+              <input id="inpZScale" type="number" min="0.1" step="0.1" value="1" class="form-input w-24 text-sm" />
+            </label>
           </div>
           <div class="bg-slate-100 p-4 rounded-lg">
             <h4 id="selectedName" class="font-mono text-sm text-slate-800 mb-2"></h4>
@@ -79,13 +101,45 @@
     <!-- Toasts -->
     <div id="toastRoot" class="space-y-2" style="position:fixed; right:1rem; top:1rem; z-index:70;"></div>
 
-    <script>
+    <!-- Footer Toolbar -->
+    <footer class="fixed bottom-0 inset-x-0 border-t border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/75" style="z-index:50;">
+      <div class="container mx-auto px-4 py-2 flex items-center justify-between">
+        <div class="flex items-center gap-3 text-sm text-slate-600">
+          <div id="printerStatus" class="flex items-center gap-2">
+            <span id="printerStatusDot" class="inline-block w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+            <span id="printerStatusText">Status: —</span>
+          </div>
+          <div>Ajustes da impressora:</div>
+        </div>
+        <div id="printerControls" class="flex items-center gap-2"></div>
+      </div>
+    </footer>
+
+  <script>
       let currentPath = null;
 
       async function fetchJSON(url, opts) {
         const res = await fetch(url, opts);
         if (!res.ok) throw new Error(await res.text());
         return await res.json();
+      }
+
+      // Session cookie storage for UI state
+      function _getCookie(name){
+        const m = document.cookie.split(';').map(s=>s.trim()).find(s=>s.startsWith(name+'='));
+        return m ? decodeURIComponent(m.split('=')[1]) : null;
+      }
+      function _setCookie(name, value){
+        document.cookie = name + '=' + encodeURIComponent(value) + '; path=/';
+      }
+      function loadUIState(){
+        try { const s = _getCookie('gt_state'); return s ? JSON.parse(s) : {}; } catch(_) { return {}; }
+      }
+      function saveUIState(patch){
+        const cur = loadUIState();
+        const next = Object.assign({}, cur, patch || {});
+        try { _setCookie('gt_state', JSON.stringify(next)); } catch(_){}
+        return next;
       }
 
       function labelOf(p) {
@@ -96,17 +150,23 @@
         const { files } = await fetchJSON('/api/files');
         const list = document.getElementById('fileList');
         list.innerHTML = '';
+        const state = loadUIState();
+        let selectedIdx = 0;
+        if (state && state.path) {
+          const i = files.findIndex(ff => ff.path === state.path);
+          if (i >= 0) selectedIdx = i;
+        }
         files.forEach((f, idx) => {
           const id = 'f_'+idx;
           const div = document.createElement('div');
           div.className = 'flex items-center';
           div.innerHTML = `
-            <input ${idx===0?'checked':''} class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="${id}" name="gcode_file" type="radio" />
+            <input ${idx===selectedIdx?'checked':''} class="h-4 w-4 text-sky-600 border-slate-300 focus:ring-sky-500" id="${id}" name="gcode_file" type="radio" />
             <label class="ml-3 block text-sm font-medium text-slate-700 truncate" for="${id}">${f.label}</label>
           `;
           list.appendChild(div);
           div.querySelector('input').addEventListener('change', () => selectFile(f.path, f.label));
-          if (idx===0) { currentPath = f.path; document.getElementById('selectedName').textContent = f.label; }
+          if (idx===selectedIdx) { currentPath = f.path; document.getElementById('selectedName').textContent = f.label; }
         });
         if (files.length>0) await renderCurrent();
       }
@@ -119,16 +179,28 @@
       async function renderCurrent() {
         if (!currentPath) return;
         try {
+          // Z-scale
+          let zScale = Number(document.getElementById('inpZScale')?.value || '1');
+          if (!isFinite(zScale) || zScale <= 0) zScale = 1;
+          const scaleZ = (arr, s) => arr.map(v => (v==null? null : v*s));
           const dec = document.getElementById('selQuality').value;
           const trav = document.getElementById('chkTravel').checked ? 1 : 0;
           const ml = document.getElementById('inpMaxLayers').value;
+          const renderer = (document.getElementById('selRenderer')?.value || 'plotly');
+          // Persist UI state
+          saveUIState({ zScale, quality: dec, travel: !!(trav===1), maxLayers: ml?Number(ml):0, path: currentPath, view: window.__currentView, renderer });
           const qs = new URLSearchParams({ path: currentPath, decimate: String(dec), travel: String(trav) });
           if (ml && Number(ml) > 0) qs.set('max_layers', String(ml));
           const data = await fetchJSON(`/api/segments?${qs.toString()}`);
-          // Build traces
+          // If WebGL selected, render there and skip Plotly traces
+          const __renderer = (document.getElementById('selRenderer')?.value || 'plotly');
+          if (__renderer === 'webgl') {
+            renderWithWebGL(data, zScale);
+          } else {
+          // Build traces (Plotly)
           const traces = [];
           if (data.travel.x.length) {
-            traces.push({ x:data.travel.x, y:data.travel.y, z:data.travel.z, mode:'lines', type:'scatter3d', name:'Travel', line:{color:'rgba(120,120,120,0.35)', width:1} });
+            traces.push({ x:data.travel.x, y:data.travel.y, z:scaleZ(data.travel.z, zScale), mode:'lines', type:'scatter3d', name:'Travel', line:{color:'rgba(120,120,120,0.35)', width:1} });
           }
           const nb = 10;
           for (let i=0;i<nb;i++) {
@@ -140,13 +212,13 @@
                 const [a,b] = data.bin_edges[i];
                 name = `Extrusão ${a.toFixed(1)}–${b.toFixed(1)} mm/s`;
               }
-              traces.push({ x:bin.x, y:bin.y, z:bin.z, mode:'lines', type:'scatter3d', name, line:{color, width:3} });
+              traces.push({ x:bin.x, y:bin.y, z:scaleZ(bin.z, zScale), mode:'lines', type:'scatter3d', name, line:{color, width:3} });
             }
           }
           if (data.bins && (data.bins['-1'] || data.bins[-1])) {
             const b = data.bins['-1'] || data.bins[-1];
             if (b && b.x && b.x.length) {
-              traces.push({ x:b.x, y:b.y, z:b.z, mode:'lines', type:'scatter3d', name:'Extrusão (sem F)', line:{color:'#1f77b4', width:3} });
+              traces.push({ x:b.x, y:b.y, z:scaleZ(b.z, zScale), mode:'lines', type:'scatter3d', name:'Extrusão (sem F)', line:{color:'#1f77b4', width:3} });
             }
           }
           const container = document.getElementById('plot3d');
@@ -159,12 +231,15 @@
             legend:{orientation:'h', x:0, y:1.12, xanchor:'left', yanchor:'bottom', itemsizing:'trace'}
           };
           Plotly.newPlot('plot3d', traces, layout, {displaylogo:false, responsive:true});
+          // Reaplicar câmera escolhida após re-render
+          if (window.__currentView) applyCameraForView(window.__currentView, true);
           window.addEventListener('resize', ()=>{
             const h = Math.max(320, Math.floor(window.innerHeight*0.6));
             container.style.height = h + 'px';
             Plotly.relayout('plot3d', {height:h});
             Plotly.Plots.resize('plot3d');
           }, { passive:true });
+          }
 
           // File meta tags
           const meta = document.getElementById('fileMeta');
@@ -201,6 +276,7 @@
       async function selectFile(path, label) {
         currentPath = path;
         document.getElementById('selectedName').textContent = label;
+        saveUIState({ path });
         await renderCurrent();
       }
 
@@ -222,6 +298,63 @@
       }
 
       document.getElementById('btnRefresh').addEventListener('click', loadFiles);
+      // Persist basic controls on change
+      document.getElementById('selQuality').addEventListener('change', ()=> saveUIState({ quality: document.getElementById('selQuality').value }));
+      document.getElementById('chkTravel').addEventListener('change', ()=> saveUIState({ travel: document.getElementById('chkTravel').checked }));
+      document.getElementById('inpMaxLayers').addEventListener('change', ()=> saveUIState({ maxLayers: Number(document.getElementById('inpMaxLayers').value)||0 }));
+      const selRenderer = document.getElementById('selRenderer');
+      if (selRenderer) {
+        selRenderer.addEventListener('change', ()=>{ saveUIState({ renderer: selRenderer.value }); renderCurrent(); });
+      }
+      const inpZ = document.getElementById('inpZScale');
+      if (inpZ) {
+        // restore last z-scale from cookie (fallback localStorage)
+        const st = loadUIState();
+        if (st && st.zScale) { inpZ.value = String(st.zScale); }
+        else { try { const zs = localStorage.getItem('zScale'); if (zs) { inpZ.value = String(Number(zs)||1); } } catch(_){ } }
+        inpZ.addEventListener('change', ()=>{ try { localStorage.setItem('zScale', String(inpZ.value)); } catch(_){} saveUIState({ zScale: Number(inpZ.value)||1 }); renderCurrent(); });
+      }
+      // Controle de câmera (vistas)
+      window.__currentView = 'iso';
+      function applyCameraForView(view, onlyRelayout){
+        const cam = { up:{x:0,y:0,z:1}, center:{x:0,y:0,z:0}, eye:{x:1.6,y:1.6,z:1.6} };
+        if (view === 'top') {
+          // Olhando de +Z, up não pode ser paralelo ao olhar; use eixo Y como up
+          cam.eye = {x:0.001, y:0.001, z:2.8};
+          cam.up  = {x:0, y:1, z:0};
+        } else if (view === 'front') {
+          // Olhando de +Y para a origem (levemente acima para evitar degenerescência)
+          cam.eye = {x:0.001, y:2.8, z:0.8};
+          cam.up  = {x:0, y:0, z:1};
+        } else { // iso default
+          cam.eye = {x:2.0, y:2.0, z:1.8};
+          cam.up  = {x:0, y:0, z:1};
+        }
+        try { Plotly.relayout('plot3d', {'scene.camera': cam}); } catch(_){}
+        try { if (window.__glState) webglApplyView(view); } catch(_){}
+        if (!onlyRelayout) window.__currentView = view;
+      }
+      function setActiveViewButton(view){
+        const map = { top:'btnViewTop', front:'btnViewFront', iso:'btnViewIso' };
+        ['btnViewTop','btnViewFront','btnViewIso'].forEach(id=>{
+          const el = document.getElementById(id);
+          if (!el) return;
+          const isActive = map[view] === id;
+          el.className = 'px-2 py-1 text-sm ' + (isActive? 'bg-sky-600 text-white' : 'bg-white hover:bg-slate-50') + (id==='btnViewTop'?'':' border-l border-slate-300');
+        });
+      }
+      ['btnViewTop','btnViewFront','btnViewIso'].forEach((id)=>{
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('click', ()=>{
+          const view = id==='btnViewTop' ? 'top' : id==='btnViewFront' ? 'front' : 'iso';
+          applyCameraForView(view, false);
+          setActiveViewButton(view);
+          saveUIState({ view });
+        });
+      });
+      // Restore view from cookie if available
+      (function(){ const st = loadUIState(); if (st && st.view) { window.__currentView = st.view; setActiveViewButton(st.view); } else { setActiveViewButton(window.__currentView); } })();
       async function ensureKlipperOrOpen() {
         try {
           const cfg = await fetchJSON('/api/config');
@@ -242,9 +375,22 @@
       }
 
       document.getElementById('btnSend').addEventListener('click', async () => {
+        const btn = document.getElementById('btnSend');
+        const mode = btn.dataset.mode || 'upload';
+        if (mode === 'pause') {
+          if (!(await ensureKlipperOrOpen())) return;
+          btn.disabled = true;
+          try {
+            await fetchJSON('/api/print/pause', { method:'POST' });
+            showToast('Pausando impressão...', 'warn');
+          } catch (e) {
+            console.error(e);
+            showToast('Erro ao pausar: '+ e, 'error');
+          } finally { btn.disabled = false; }
+          return;
+        }
         if (!currentPath) return;
         if (!(await ensureKlipperOrOpen())) return;
-        const btn = document.getElementById('btnSend');
         btn.disabled = true;
         try {
           await fetchJSON('/api/send', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ path: currentPath, start:false }) });
@@ -256,21 +402,231 @@
           btn.disabled = false;
         }
       });
-      document.getElementById('btnSendStart').addEventListener('click', async () => {
+
+      // Footer: renderização dinâmica dos controles de impressora (presets + home)
+      async function renderPrinterControls(){
+        const cont = document.getElementById('printerControls');
+        cont.innerHTML = '';
+        let cfg;
+        try { cfg = await fetchJSON('/api/config'); } catch(e){ console.error(e); return; }
+        // Presets
+        const presets = Array.isArray(cfg.presets) && cfg.presets.length ? cfg.presets : [{label:'PLA 220/60', tool:220, bed:60, wait:false}];
+        presets.forEach((p, i) => {
+          const btn = document.createElement('button');
+          btn.className = 'bg-orange-500 hover:bg-orange-600 text-white font-medium px-3 py-1.5 rounded-lg flex items-center text-sm';
+          btn.innerHTML = '<span class="material-icons mr-1 text-[18px]">local_fire_department</span>' + (p.label || ('Preset '+(i+1)));
+          btn.addEventListener('click', async ()=>{
+            if (!(await ensureKlipperOrOpen())) return;
+            const original = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="material-icons mr-1 text-[18px]">hourglass_top</span>Ajustando...';
+            const payload = { tool: p.tool ?? null, bed: p.bed ?? null, wait: !!p.wait };
+            try {
+              await fetchJSON('/api/heat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+              const cmds = [];
+              if (payload.tool != null) cmds.push((payload.wait? 'M109':'M104') + ' S' + payload.tool);
+              if (payload.bed  != null) cmds.push((payload.wait? 'M190':'M140') + ' S' + payload.bed);
+              showToast('Enviado: ' + cmds.join(' ; '), 'success');
+            } catch (e) {
+              console.error(e);
+              showToast('Erro ao enviar preset: '+ e, 'error');
+            } finally { btn.disabled = false; btn.innerHTML = original; }
+          });
+          cont.appendChild(btn);
+        });
+        // Home macro
+        const homeLabel = (cfg.home_macro && cfg.home_macro.trim()) || 'HOME';
+        const btnHome = document.createElement('button');
+        btnHome.className = 'bg-slate-700 hover:bg-slate-800 text-white font-medium px-3 py-1.5 rounded-lg flex items-center text-sm';
+        btnHome.innerHTML = '<span class="material-icons mr-1 text-[18px]">home</span>' + 'Origem';
+        btnHome.addEventListener('click', async ()=>{
+          if (!(await ensureKlipperOrOpen())) return;
+          const original = btnHome.innerHTML; btnHome.disabled = true; btnHome.innerHTML = '<span class="material-icons mr-1 text-[18px]">hourglass_top</span>Referenciando...';
+          try { await fetchJSON('/api/home', { method:'POST' }); showToast('Enviado: ' + homeLabel, 'success'); }
+          catch(e){ console.error(e); showToast('Erro ao enviar macro '+homeLabel+': '+e, 'error'); }
+          finally { btnHome.disabled = false; btnHome.innerHTML = original; }
+        });
+        cont.appendChild(btnHome);
+
+        // Keep Warm control
+        const btnKW = document.createElement('button');
+        btnKW.id = 'btnKeepWarm';
+        btnKW.className = 'bg-amber-600 hover:bg-amber-700 text-white font-medium px-3 py-1.5 rounded-lg flex items-center text-sm';
+        btnKW.innerHTML = '<span class="material-icons mr-1 text-[18px]">schedule</span>Manter aquecido';
+        cont.appendChild(btnKW);
+
+        let kwTimer = null;
+        async function refreshKWButton(){
+          try {
+            const st = await fetchJSON('/api/keepwarm');
+            if (st.active) {
+              const sec = Math.max(0, st.seconds_left || 0);
+              const mm = String(Math.floor(sec/60)).padStart(2,'0');
+              const ss = String(sec%60).padStart(2,'0');
+              btnKW.className = 'bg-amber-700 hover:bg-amber-800 text-white font-medium px-3 py-1.5 rounded-lg flex items-center text-sm';
+              btnKW.innerHTML = '<span class="material-icons mr-1 text-[18px]">schedule</span>Manter aquecido ('+mm+':'+ss+')';
+            } else {
+              btnKW.className = 'bg-amber-600 hover:bg-amber-700 text-white font-medium px-3 py-1.5 rounded-lg flex items-center text-sm';
+              btnKW.innerHTML = '<span class="material-icons mr-1 text-[18px]">schedule</span>Manter aquecido';
+            }
+          } catch (e) { console.error(e); }
+        }
+        async function startKW(){
+          if (!(await ensureKlipperOrOpen())) return;
+          const p = presets[0] || {tool:220, bed:60};
+          const payload = { enable:true, minutes:30, tool: p.tool ?? null, bed: p.bed ?? null };
+          await fetchJSON('/api/keepwarm', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+          if (kwTimer) clearInterval(kwTimer);
+          kwTimer = setInterval(refreshKWButton, 1000);
+          showToast('Manter aquecido iniciado por 30min', 'success');
+          await refreshKWButton();
+        }
+        async function stopKW(){
+          await fetchJSON('/api/keepwarm', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ enable:false })});
+          if (kwTimer) { clearInterval(kwTimer); kwTimer = null; }
+          showToast('Manter aquecido desligado', 'info');
+          await refreshKWButton();
+        }
+        btnKW.addEventListener('click', async ()=>{
+          try {
+            const st = await fetchJSON('/api/keepwarm');
+            if (st.active) await stopKW(); else await startKW();
+          } catch(e){ console.error(e); }
+        });
+        // Initialize button state
+        if (kwTimer) clearInterval(kwTimer);
+        kwTimer = setInterval(refreshKWButton, 1000);
+        await refreshKWButton();
+      }
+      window.renderPrinterControls = renderPrinterControls;
+
+      // Footer: status da impressora
+      async function refreshPrinterStatus(){
+        const dot = document.getElementById('printerStatusDot');
+        const txt = document.getElementById('printerStatusText');
+        try {
+          const s = await fetchJSON('/api/status');
+          if (!s.configured) {
+            dot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-slate-400';
+            txt.textContent = 'Status: configurar Moonraker';
+            return;
+          }
+          if (!s.online) {
+            dot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-rose-500';
+            txt.textContent = 'Status: desconectado';
+            return;
+          }
+          const state = s.state || 'unknown';
+          const stateLabel = (function(){
+            switch(state){
+              case 'printing': return 'imprimindo';
+              case 'paused': return 'pausada';
+              case 'complete': return 'concluída';
+              case 'error': return 'erro';
+              case 'standby': return 'pronta';
+              case 'idle': return 'ociosa';
+              default: return state;
+            }
+          })();
+          const ta = s.tool && s.tool.actual!=null ? s.tool.actual.toFixed(0) : '—';
+          const tt = s.tool && s.tool.target!=null ? s.tool.target.toFixed(0) : '—';
+          const ba = s.bed && s.bed.actual!=null ? s.bed.actual.toFixed(0) : '—';
+          const bt = s.bed && s.bed.target!=null ? s.bed.target.toFixed(0) : '—';
+          const pct = (typeof s.progress === 'number' && isFinite(s.progress)) ? Math.max(0, Math.min(100, s.progress*100)) : null;
+          const dur = (typeof s.duration_seconds === 'number' && isFinite(s.duration_seconds)) ? s.duration_seconds : null;
+          const eta = (typeof s.eta_seconds === 'number' && isFinite(s.eta_seconds)) ? s.eta_seconds : null;
+          function fmtSec(x){ if (x==null) return null; const h=Math.floor(x/3600), m=Math.floor((x%3600)/60), s=x%60; return (h>0? String(h).padStart(2,'0')+':':'') + String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'); }
+          let color = 'bg-slate-400';
+          if (state === 'printing') color = 'bg-emerald-500';
+          else if (state === 'paused') color = 'bg-amber-500';
+          else if (state === 'error') color = 'bg-rose-500';
+          dot.className = 'inline-block w-2.5 h-2.5 rounded-full ' + color;
+          let extra = `E ${ta}/${tt} • B ${ba}/${bt}`;
+          if (state === 'printing') {
+            const parts = [];
+            if (pct!=null) parts.push(`${pct.toFixed(0)}%`);
+            if (eta!=null) parts.push(`${fmtSec(eta)} restantes`);
+            else if (dur!=null) parts.push(`${fmtSec(dur)} decorridos`);
+            if (parts.length) extra += ' • ' + parts.join(' • ');
+          }
+          txt.textContent = `Status: ${stateLabel} • ${extra}`;
+          // Toggle start/cancel/resume button based on state
+          setStartCancelMode(state === 'printing' ? 'cancel' : (state === 'paused' ? 'resume' : 'start'));
+          // Toggle Enviar/Pausar
+          (function(){
+            const b = document.getElementById('btnSend'); if (!b) return;
+            if (state === 'printing') {
+              b.dataset.mode = 'pause';
+              b.className = 'bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-4 rounded-lg flex items-center min-w-[160px] justify-center';
+              b.innerHTML = '<span class="material-icons mr-2 text-[20px]">pause_circle_filled</span>Pausar';
+            } else {
+              b.dataset.mode = 'upload';
+              b.className = 'bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-4 rounded-lg flex items-center min-w-[160px] justify-center';
+              b.innerHTML = '<span class="material-icons mr-2 text-[20px]">file_upload</span>Enviar';
+            }
+          })();
+        } catch (e) {
+          dot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-rose-500';
+          txt.textContent = 'Status: erro';
+          setStartCancelMode('start');
+          // Reset Enviar
+          (function(){ const b=document.getElementById('btnSend'); if (!b) return; b.dataset.mode='upload'; b.className = 'bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-4 rounded-lg flex items-center min-w-[160px] justify-center'; b.innerHTML = '<span class="material-icons mr-2 text-[20px]">file_upload</span>Enviar'; })();
+        }
+      }
+      // Start/Cancel/Resume button behavior
+      function setStartCancelMode(mode){
+        const btn = document.getElementById('btnSendStart');
+        if (!btn) return;
+        btn.dataset.mode = mode;
+        if (mode === 'cancel'){
+          btn.className = 'bg-rose-600 hover:bg-rose-700 text-white font-bold py-2 px-4 rounded-lg flex items-center min-w-[160px] justify-center';
+          btn.innerHTML = '<span class="material-icons mr-2 text-[20px]">stop_circle</span>Cancelar';
+        } else if (mode === 'resume') {
+          btn.className = 'bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 rounded-lg flex items-center min-w-[160px] justify-center';
+          btn.innerHTML = '<span class="material-icons mr-2 text-[20px]">play_arrow</span>Retomar';
+        } else {
+          btn.className = 'bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-4 rounded-lg flex items-center min-w-[160px] justify-center';
+          btn.innerHTML = '<span class="material-icons mr-2 text-[20px]">print</span>Imprimir';
+        }
+      }
+      async function onStartCancelClick(){
+        const btn = document.getElementById('btnSendStart');
+        if (!btn) return;
+        const mode = btn.dataset.mode || 'start';
+        if (mode === 'cancel'){
+          btn.disabled = true;
+          try {
+            await fetchJSON('/api/print/cancel', { method:'POST' });
+            showToast('Cancelamento solicitado.', 'warn');
+          } catch (e) {
+            console.error(e);
+            showToast('Falha ao cancelar: '+e, 'error');
+          } finally { btn.disabled = false; }
+          return;
+        } else if (mode === 'resume') {
+          btn.disabled = true;
+          try {
+            await fetchJSON('/api/print/resume', { method:'POST' });
+            showToast('Retomando impressão.', 'success');
+          } catch (e) {
+            console.error(e);
+            showToast('Falha ao retomar: '+e, 'error');
+          } finally { btn.disabled = false; }
+          return;
+        }
+        // start
         if (!currentPath) return;
         if (!(await ensureKlipperOrOpen())) return;
-        const btn = document.getElementById('btnSendStart');
         btn.disabled = true;
         try {
           await fetchJSON('/api/send', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ path: currentPath, start:true }) });
-          showToast('Arquivo enviado e impressão iniciada.', 'success');
+          showToast('Impressão iniciada.', 'success');
         } catch (e) {
           console.error(e);
           showToast('Erro ao enviar/iniciar: '+ e, 'error');
         } finally {
           btn.disabled = false;
         }
-      });
+      }
+      document.getElementById('btnSendStart').addEventListener('click', onStartCancelClick);
 
       // Config modal
       document.getElementById('btnOpenConfig').addEventListener('click', async () => {
@@ -325,7 +681,7 @@
           await bindConfigUI();
         });
 
-        // Klipper
+        // Klipper + Ajustes da impressora
         const cfg = await fetchJSON('/api/config');
         document.getElementById('inpKlipperUrl').value = cfg.klipper_url || '';
         document.getElementById('inpKlipperKey').value = '';
@@ -335,10 +691,257 @@
           await fetchJSON('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({klipper_url:url, klipper_api_key:key})});
           if (window.showToast) showToast('Configurações salvas.', 'success');
         });
+
+        // Render presets existentes
+        const presetListEl = document.getElementById('presetList');
+        function addPresetRow(p){
+          const row = document.createElement('div');
+          row.className = 'flex flex-wrap items-center gap-2 border border-slate-200 rounded-lg px-3 py-2';
+          row.innerHTML = `
+            <input class="form-input w-48" placeholder="Rótulo" value="${(p.label||'')}">
+            <input class="form-input w-28" type="number" placeholder="Bico" value="${p.tool!=null?p.tool:''}">
+            <input class="form-input w-28" type="number" placeholder="Mesa" value="${p.bed!=null?p.bed:''}">
+            <label class="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" class="h-4 w-4" ${p.wait?'checked':''}/> Aguardar</label>
+            <button class="px-2 py-1 bg-red-500 hover:bg-red-600 text-white rounded">Remover</button>
+          `;
+          const btnRemove = row.querySelector('button');
+          btnRemove.addEventListener('click', ()=> row.remove());
+          presetListEl.appendChild(row);
+        }
+        (Array.isArray(cfg.presets)?cfg.presets:[]).forEach(addPresetRow);
+        document.getElementById('btnAddPreset').addEventListener('click', ()=>{
+          const label = document.getElementById('inpPresetLabel').value.trim();
+          const tool = document.getElementById('inpPresetTool').value.trim();
+          const bed  = document.getElementById('inpPresetBed').value.trim();
+          const wait = document.getElementById('inpPresetWait').checked;
+          if (!label || (!tool && !bed)) { if (window.showToast) showToast('Informe label e ao menos uma temperatura.', 'warn'); return; }
+          addPresetRow({label, tool: tool?Number(tool):null, bed: bed?Number(bed):null, wait});
+          document.getElementById('inpPresetLabel').value = '';
+          document.getElementById('inpPresetTool').value = '';
+          document.getElementById('inpPresetBed').value = '';
+          document.getElementById('inpPresetWait').checked = false;
+        });
+
+        // Home macro
+        document.getElementById('inpHomeMacro').value = cfg.home_macro || 'HOME';
+        document.getElementById('btnSavePrinter').addEventListener('click', async()=>{
+          const rows = Array.from(document.querySelectorAll('#presetList > div'));
+          const presets = rows.map(r=>{
+            const [inpLabel, inpTool, inpBed] = r.querySelectorAll('input.form-input');
+            const chk = r.querySelector('input[type="checkbox"]');
+            const label = inpLabel.value.trim();
+            const tool = inpTool.value.trim();
+            const bed  = inpBed.value.trim();
+            return { label, tool: tool?Number(tool):null, bed: bed?Number(bed):null, wait: !!chk.checked };
+          }).filter(p=>p.label && (p.tool!=null || p.bed!=null));
+          const home_macro = document.getElementById('inpHomeMacro').value.trim() || 'HOME';
+          await fetchJSON('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ presets, home_macro })});
+          if (window.showToast) showToast('Ajustes da impressora salvos.', 'success');
+          if (window.renderPrinterControls) window.renderPrinterControls();
+        });
       }
 
       // Init
+      // Restore controls from cookie state
+      (function(){
+        const st = loadUIState();
+        if (st) {
+          if (st.quality!=null) { const el=document.getElementById('selQuality'); if (el) el.value = String(st.quality); }
+          if (st.travel!=null) { const el=document.getElementById('chkTravel'); if (el) el.checked = !!st.travel; }
+          if (st.maxLayers!=null) { const el=document.getElementById('inpMaxLayers'); if (el) el.value = st.maxLayers?String(st.maxLayers):''; }
+          if (st.renderer) { const el=document.getElementById('selRenderer'); if (el) el.value = st.renderer; }
+        }
+      })();
       loadFiles();
+      renderPrinterControls();
+      setInterval(refreshPrinterStatus, 2000);
+      refreshPrinterStatus();
+      // -------------------- WebGL renderer (beta) --------------------
+      function renderWithWebGL(data, zScale){
+        try {
+          const container = document.getElementById('plot3d');
+          const height = Math.max(360, Math.floor(window.innerHeight * 0.6));
+          container.style.height = height + 'px';
+          // Ensure canvas
+          let canvas = document.getElementById('webglCanvas');
+          if (!canvas) {
+            container.innerHTML = '';
+            canvas = document.createElement('canvas');
+            canvas.id = 'webglCanvas';
+            canvas.style.width = '100%';
+            canvas.style.height = '100%';
+            canvas.style.display = 'block';
+            container.appendChild(canvas);
+          }
+          // Init GL once
+          if (!window.__glState) initWebGL(canvas);
+          else if (window.__glState.canvas !== canvas) { window.__glState = null; initWebGL(canvas); }
+          // Build scene from data
+          buildWebGLSceneFromSegments(data, zScale);
+          drawWebGL();
+          // Resize handling
+          const onResize = ()=>{
+            const h = Math.max(320, Math.floor(window.innerHeight*0.6));
+            container.style.height = h + 'px';
+            resizeWebGL();
+            drawWebGL();
+          };
+          window.addEventListener('resize', onResize, { passive:true });
+          // Apply current view
+          if (window.__currentView) webglApplyView(window.__currentView);
+        } catch (e) {
+          console.error(e);
+          const plot = document.getElementById('plot3d');
+          plot.innerHTML = '<div class="text-sm text-red-600">Falha ao renderizar WebGL.</div>';
+        }
+      }
+
+      function initWebGL(canvas){
+        const gl = canvas.getContext('webgl', {antialias:true, alpha:false});
+        if (!gl) throw new Error('WebGL não suportado');
+        const VS = `
+          attribute vec3 a_position;
+          uniform mat4 u_mvp;
+          void main(){ gl_Position = u_mvp * vec4(a_position, 1.0); }
+        `;
+        const FS = `
+          precision mediump float;
+          uniform vec3 u_color;
+          void main(){ gl_FragColor = vec4(u_color, 1.0); }
+        `;
+        function compile(type, src){ const s=gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+        const prog = gl.createProgram();
+        gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+        gl.linkProgram(prog);
+        if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+        gl.useProgram(prog);
+        const a_position = gl.getAttribLocation(prog, 'a_position');
+        const u_mvp = gl.getUniformLocation(prog, 'u_mvp');
+        const u_color = gl.getUniformLocation(prog, 'u_color');
+        gl.enable(gl.DEPTH_TEST);
+        window.__glState = { gl, prog, a_position, u_mvp, u_color, canvas, draws: [], bbox:null, view:'iso' };
+        resizeWebGL();
+      }
+
+      function resizeWebGL(){
+        const st = window.__glState; if (!st) return;
+        const { gl, canvas } = st;
+        const dpr = Math.min(2, window.devicePixelRatio||1);
+        const w = Math.floor(canvas.clientWidth * dpr);
+        const h = Math.floor(canvas.clientHeight * dpr);
+        if (canvas.width !== w || canvas.height !== h){ canvas.width = w; canvas.height = h; }
+        gl.viewport(0,0,w,h);
+      }
+
+      function buildPositionsFromPolyline(x,y,z){
+        const out=[]; let last=false, px=0,py=0,pz=0;
+        for(let i=0;i<x.length;i++){
+          const xi=x[i], yi=y[i], zi=z[i];
+          if (xi==null || yi==null || zi==null){ last=false; continue; }
+          if (!last){ px=xi; py=yi; pz=zi; last=true; continue; }
+          out.push(px,py,pz, xi,yi,zi);
+          px=xi; py=yi; pz=zi;
+        }
+        return out; // array of numbers
+      }
+
+      function buildWebGLSceneFromSegments(data, zScale){
+        const st = window.__glState; if (!st) return;
+        const draws = [];
+        const arrays=[];
+        function pushSeries(arr, color){ if (!arr || !arr.length) return; arrays.push(arr); draws.push({ arr, color }); }
+        // Travel (gray)
+        if (data.travel && data.travel.x && data.travel.x.length){
+          const arr = buildPositionsFromPolyline(data.travel.x, data.travel.y, data.travel.z.map(v=>v==null?null:v*zScale));
+          pushSeries(arr, [0.6,0.6,0.6]);
+        }
+        // Extrusion bins
+        const nb=10;
+        for(let i=0;i<nb;i++){
+          const bin = (data.bins && (data.bins[String(i)] || data.bins[i])) || null;
+          if (!bin || !bin.x || !bin.x.length) continue;
+          const arr = buildPositionsFromPolyline(bin.x, bin.y, bin.z.map(v=>v==null?null:v*zScale));
+          const colorHex = TURBO[Math.min(TURBO.length-1, i)];
+          const rgb = hexToRgb(colorHex);
+          pushSeries(arr, rgb);
+        }
+        // Extrusion without F (blue)
+        const b = data.bins && (data.bins['-1'] || data.bins[-1]);
+        if (b && b.x && b.x.length){
+          const arr = buildPositionsFromPolyline(b.x, b.y, b.z.map(v=>v==null?null:v*zScale));
+          pushSeries(arr, [0.12,0.47,0.71]);
+        }
+        // Compute bbox
+        let minx=+Infinity,miny=+Infinity,minz=+Infinity,maxx=-Infinity,maxy=-Infinity,maxz=-Infinity;
+        arrays.forEach(a=>{ for(let i=0;i<a.length;i+=3){ const x=a[i], y=a[i+1], z=a[i+2]; if(!isFinite(x)||!isFinite(y)||!isFinite(z)) continue; if(x<minx)minx=x; if(y<miny)miny=y; if(z<minz)minz=z; if(x>maxx)maxx=x; if(y>maxy)maxy=y; if(z>maxz)maxz=z; } });
+        if (!isFinite(minx)) { minx=miny=minz=0; maxx=maxy=maxz=1; }
+        const cx = (minx+maxx)/2, cy=(miny+maxy)/2, cz=(minz+maxz)/2;
+        const sx = maxx-minx, sy=maxy-miny, sz=maxz-minz;
+        const smax = Math.max(1e-6, Math.max(sx, sy, sz));
+        const scale = 2.2 / smax; // fit slightly inside clip volume
+        const { gl, a_position } = st;
+        // Build GL buffers
+        st.draws = draws.map(d=>{
+          const norm = new Float32Array(d.arr.length);
+          for(let i=0;i<d.arr.length;i+=3){
+            norm[i+0] = (d.arr[i+0]-cx) * scale;
+            norm[i+1] = (d.arr[i+1]-cy) * scale;
+            norm[i+2] = (d.arr[i+2]-cz) * scale;
+          }
+          const buf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+          gl.bufferData(gl.ARRAY_BUFFER, norm, gl.STATIC_DRAW);
+          return { buf, count: norm.length/3, color: d.color };
+        });
+        st.bbox = { min:[minx,miny,minz], max:[maxx,maxy,maxz] };
+        // Prepare attribute pointer (static setup)
+        if (st.draws.length){
+          gl.bindBuffer(gl.ARRAY_BUFFER, st.draws[0].buf);
+          gl.enableVertexAttribArray(a_position);
+          gl.vertexAttribPointer(a_position, 3, gl.FLOAT, false, 0, 0);
+        }
+      }
+
+      function mat4Identity(){ return [1,0,0,0,  0,1,0,0,  0,0,1,0,  0,0,0,1]; }
+      function mat4Mul(a,b){ const o=new Array(16); for(let i=0;i<4;i++){ for(let j=0;j<4;j++){ o[i*4+j]=a[0*4+j]*b[i*4+0]+a[1*4+j]*b[i*4+1]+a[2*4+j]*b[i*4+2]+a[3*4+j]*b[i*4+3]; } } return o; }
+      function mat4Perspective(fovy, aspect, near, far){ const f=1/Math.tan(fovy/2), nf=1/(near-far); const o=mat4Identity(); o[0]=f/aspect; o[5]=f; o[10]=(far+near)*nf; o[11]=-1; o[14]=(2*far*near)*nf; o[15]=0; return o; }
+      function mat4Translate(m,v){ const [x,y,z]=v; const t=mat4Identity(); t[12]=x; t[13]=y; t[14]=z; return mat4Mul(m,t); }
+      function mat4RotateX(m,a){ const c=Math.cos(a),s=Math.sin(a); const r=[1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]; return mat4Mul(m,r); }
+      function mat4RotateY(m,a){ const c=Math.cos(a),s=Math.sin(a); const r=[c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]; return mat4Mul(m,r); }
+      function hexToRgb(h){ const n=parseInt(h.slice(1),16); return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255]; }
+
+      function drawWebGL(){
+        const st = window.__glState; if (!st) return;
+        const { gl, u_mvp, u_color, a_position } = st;
+        gl.clearColor(1,1,1,1);
+        gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        const aspect = gl.canvas.width / Math.max(1, gl.canvas.height);
+        let m = mat4Identity();
+        // Basic isometric-like default
+        if (st.view === 'top'){
+          m = mat4RotateX(m, Math.PI/2);
+        } else if (st.view === 'front'){
+          m = mat4RotateX(m, 0);
+        } else { // iso
+          m = mat4RotateX(m, 0.6);
+          m = mat4RotateY(m, 0.8);
+        }
+        let p = mat4Perspective(50*Math.PI/180, aspect, 0.01, 100.0);
+        // Pull back a bit
+        let mv = mat4Translate(m, [0,0,-3.2]);
+        const mvp = mat4Mul(p, mv);
+        gl.uniformMatrix4fv(u_mvp, false, new Float32Array(mvp));
+        // Draw each series
+        st.draws.forEach(d=>{
+          gl.bindBuffer(gl.ARRAY_BUFFER, d.buf);
+          gl.vertexAttribPointer(a_position, 3, gl.FLOAT, false, 0, 0);
+          gl.uniform3fv(u_color, new Float32Array(d.color));
+          gl.drawArrays(gl.LINES, 0, d.count);
+        });
+      }
+
+      function webglApplyView(view){ const st=window.__glState; if (!st) return; st.view = view; drawWebGL(); }
     </script>
   </body>
 </html>
