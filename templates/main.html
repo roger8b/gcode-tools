@@ -640,24 +640,14 @@
         const onKey = (e) => { if (e.key === 'Escape') { closeModal(); window.removeEventListener('keydown', onKey); } };
         window.addEventListener('keydown', onKey);
 
-        // Initialize visualization render selection
+        // Initialize visualization render selection (no dedicated save; included in Save button)
         (async function(){
           const sel = document.getElementById('selRenderCfg');
-          const btn = document.getElementById('btnSaveRender');
           try {
             const cfg = await fetchJSON('/api/config');
             if (sel) sel.value = (cfg && cfg.renderer) ? cfg.renderer : 'webgl';
-            window.__renderer = sel.value;
+            window.__renderer = sel ? sel.value : (cfg && cfg.renderer) ? cfg.renderer : 'webgl';
           } catch(_){}
-          if (btn && sel) {
-            btn.addEventListener('click', async ()=>{
-              const val = sel.value || 'webgl';
-              try { await fetchJSON('/api/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ renderer: val }) }); } catch(_){ }
-              window.__renderer = val;
-              if (window.showToast) showToast('Renderizador salvo: ' + (val==='webgl'?'WebGL':'Plotly'), 'success');
-              if (window.renderCurrent) await renderCurrent();
-            });
-          }
         })();
 
         // Load folders
@@ -696,12 +686,7 @@
         const cfg = await fetchJSON('/api/config');
         document.getElementById('inpKlipperUrl').value = cfg.klipper_url || '';
         document.getElementById('inpKlipperKey').value = '';
-        document.getElementById('btnSaveKlipper').addEventListener('click', async()=>{
-          const url = document.getElementById('inpKlipperUrl').value.trim();
-          const key = document.getElementById('inpKlipperKey').value.trim();
-          await fetchJSON('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({klipper_url:url, klipper_api_key:key})});
-          if (window.showToast) showToast('Configurações salvas.', 'success');
-        });
+        // Unified Save button collects all settings
 
         // Render presets existentes
         const presetListEl = document.getElementById('presetList');
@@ -735,7 +720,7 @@
 
         // Home macro
         document.getElementById('inpHomeMacro').value = cfg.home_macro || 'HOME';
-        document.getElementById('btnSavePrinter').addEventListener('click', async()=>{
+        document.getElementById('btnSaveConfig').addEventListener('click', async()=>{
           const rows = Array.from(document.querySelectorAll('#presetList > div'));
           const presets = rows.map(r=>{
             const [inpLabel, inpTool, inpBed] = r.querySelectorAll('input.form-input');
@@ -746,9 +731,15 @@
             return { label, tool: tool?Number(tool):null, bed: bed?Number(bed):null, wait: !!chk.checked };
           }).filter(p=>p.label && (p.tool!=null || p.bed!=null));
           const home_macro = document.getElementById('inpHomeMacro').value.trim() || 'HOME';
-          await fetchJSON('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ presets, home_macro })});
-          if (window.showToast) showToast('Ajustes da impressora salvos.', 'success');
+          const klipper_url = document.getElementById('inpKlipperUrl').value.trim();
+          const klipper_api_key = document.getElementById('inpKlipperKey').value.trim();
+          const rendererSel = document.getElementById('selRenderCfg');
+          const renderer = rendererSel ? rendererSel.value : 'webgl';
+          await fetchJSON('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ presets, home_macro, klipper_url, klipper_api_key, renderer })});
+          window.__renderer = renderer;
+          if (window.showToast) showToast('Configurações salvas.', 'success');
           if (window.renderPrinterControls) window.renderPrinterControls();
+          if (window.renderCurrent) await renderCurrent();
         });
       }
 
