@@ -186,6 +186,14 @@
       function bytesToSize(bytes){ if (bytes===0) return '0 B'; const k=1024; const sizes=['B','KB','MB','GB']; const i=Math.floor(Math.log(bytes)/Math.log(k)); return parseFloat((bytes/Math.pow(k,i)).toFixed(1))+' '+sizes[i]; }
       function formatMtime(ts){ const d=new Date(ts*1000); return d.toLocaleString(); }
 
+      function computePlotHeight(){
+        const h = window.innerHeight || 800;
+        const reserve = 260; // header + toolbars + footer approx
+        const avail = Math.max(200, h - reserve);
+        const frac = h < 700 ? 0.34 : (h < 840 ? 0.48 : 0.6);
+        return Math.floor(Math.min(avail, h * frac));
+      }
+
       async function renderCurrent() {
         if (!currentPath) return;
         try {
@@ -234,7 +242,7 @@
               traces.push({ x:b.x, y:b.y, z:scaleZ(b.z, zScale), mode:'lines', type:'scatter3d', name:'Extrusão (sem F)', line:{color:'#1f77b4', width:3} });
             }
           }
-            const height = Math.max(360, Math.floor(window.innerHeight * 0.6));
+            const height = computePlotHeight();
             container.style.height = height + 'px';
           const layout = {
             scene:{ aspectmode:'data' },
@@ -246,7 +254,7 @@
           // Reaplicar câmera escolhida após re-render
           if (window.__currentView) applyCameraForView(window.__currentView, true);
           window.addEventListener('resize', ()=>{
-            const h = Math.max(320, Math.floor(window.innerHeight*0.6));
+            const h = computePlotHeight();
             container.style.height = h + 'px';
             Plotly.relayout('plot3d', {height:h});
             Plotly.Plots.resize('plot3d');
@@ -863,7 +871,7 @@
       function renderWithWebGL(data, zScale){
         try {
           const container = document.getElementById('plot3d');
-          const height = Math.max(360, Math.floor(window.innerHeight * 0.6));
+          const height = computePlotHeight();
           container.style.height = height + 'px';
           // If a Plotly figure is present, purge it to avoid hidden overlays and leaks
           try { if (window.Plotly) { window.Plotly.purge('plot3d'); } } catch(_){}
@@ -886,7 +894,7 @@
           drawWebGL();
           // Resize handling
           const onResize = ()=>{
-            const h = Math.max(320, Math.floor(window.innerHeight*0.6));
+            const h = computePlotHeight();
             container.style.height = h + 'px';
             resizeWebGL();
             drawWebGL();
