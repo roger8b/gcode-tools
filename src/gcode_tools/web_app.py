@@ -656,21 +656,18 @@ async def api_generate(request: Request):
     out_dir = Path(target_folder)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / output_name
-    # Accept inline contents (data) or filesystem paths
+    # Accept only filesystem paths for points and segments; printer_config may be inline or path
     def _resolve(pstr: str) -> Path:
         p = Path(pstr)
         if not p.is_absolute():
             p = BASE_DIR / p
         return p
-    def _materialize(value, suffix):
-        p = _resolve(str(value))
-        if p.exists():
-            return p
-        tmp = out_dir / (".gen_" + suffix)
-        tmp.write_text(str(value), encoding='utf-8')
-        return tmp
-    p_points = _materialize(points_md, "points.md")
-    p_segs = _materialize(segments_md, "segments.md")
+    p_points = _resolve(str(points_md))
+    p_segs = _resolve(str(segments_md))
+    if not p_points.exists() or not p_points.is_file():
+        raise HTTPException(400, "points_md deve ser um caminho de arquivo existente")
+    if not p_segs.exists() or not p_segs.is_file():
+        raise HTTPException(400, "segments_md deve ser um caminho de arquivo existente")
     p_cfg = None
     if config_yaml:
         cpath = _resolve(str(config_yaml))
@@ -684,12 +681,7 @@ async def api_generate(request: Request):
     try:
         ok = run_generator_pipeline(p_points, p_segs, out_path, first_layer_only=first_layer_only, clean_temp=True, config_file=str(p_cfg) if p_cfg else None, enable_advanced_flow=advanced_flow)
     finally:
-        # clean inline temp files
-        for t in (p_points, p_segs):
-            try:
-                if t.name.startswith('.gen_') and t.exists(): t.unlink()
-            except Exception:
-                pass
+        # clean inline temp printer_config if created
         if p_cfg and p_cfg.name.startswith('.gen_'):
             try:
                 if p_cfg.exists(): p_cfg.unlink()

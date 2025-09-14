@@ -31,11 +31,10 @@ Envio/Impressão (Moonraker)
 
 Gerar G-code (MD → G-code)
 - Abra o modal (chave inglesa) e forneça:
-  - Pontos (MD) e Segmentos (MD): caminho de arquivo ou conteúdo colado.
+  - Pontos (MD) e Segmentos (MD): caminho de arquivo no sistema.
   - Pasta de destino: deve estar habilitada nas Configurações.
   - Nome do arquivo de saída (.gcode).
   - Primeira camada apenas: limita a geração à primeira camada.
   - Fluxo avançado: ativa heurísticas de suavização/ajuste de fluxo.
   - Config da impressora (YAML): caminho ou conteúdo inline.
 - Ao concluir, o arquivo gerado é selecionado automaticamente na lista.
-

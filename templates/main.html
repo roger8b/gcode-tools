@@ -790,18 +790,16 @@
           const output = document.getElementById('inpOutputName').value.trim() || 'output.gcode';
           const firstLayer = document.getElementById('chkFirstLayer').checked;
           const adv = document.getElementById('chkAdvancedFlow').checked;
-          const taP = document.getElementById('taPoints').value.trim();
-          const taS = document.getElementById('taSegments').value.trim();
           const pPath = document.getElementById('inpPointsPath').value.trim();
           const sPath = document.getElementById('inpSegmentsPath').value.trim();
           const yaml = document.getElementById('taPrinterCfg').value.trim();
           const target = sel.value;
           if (!target) { showToast('Selecione a pasta de destino.', 'warn'); return; }
-          if (!taP && !pPath) { showToast('Forneça Pontos (MD) via conteúdo ou caminho.', 'warn'); return; }
-          if (!taS && !sPath) { showToast('Forneça Segmentos (MD) via conteúdo ou caminho.', 'warn'); return; }
+          if (!pPath) { showToast('Informe o caminho do arquivo de Pontos (MD).', 'warn'); return; }
+          if (!sPath) { showToast('Informe o caminho do arquivo de Segmentos (MD).', 'warn'); return; }
           const payload = {
-            points_md: taP || pPath,
-            segments_md: taS || sPath,
+            points_md: pPath,
+            segments_md: sPath,
             printer_config: yaml || null,
             output_name: output,
             target_folder: target,

@@ -36,8 +36,8 @@ Klipper / Moonraker
 Geração (MD → G-code)
 - `POST /api/generator` — executa pipeline de geração.
   - Body:
-    - `points_md` (string; caminho absoluto ou conteúdo inline)
-    - `segments_md` (string; caminho absoluto ou conteúdo inline)
+    - `points_md` (string; caminho de arquivo MD existente)
+    - `segments_md` (string; caminho de arquivo MD existente)
     - `printer_config` (string; caminho YAML ou conteúdo inline)
     - `target_folder` (string; precisa estar em `enabled_folders`)
     - `output_name` (string; `[A-Za-z0-9_.-]+`)
@@ -50,4 +50,3 @@ Erros comuns
 - 403: pasta de destino não habilitada.
 - 404: arquivo não encontrado.
 - 500/502: falhas de geração ou Moonraker.
-
