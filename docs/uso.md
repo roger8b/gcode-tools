@@ -2,8 +2,8 @@ Uso da Interface
 ================
 
 Layout
-- Lado esquerdo: lista de arquivos `.gcode`/`.gco`/`.nc` das pastas habilitadas.
-- Lado direito: controles, visualizador 3D, metadados e chips com estatísticas.
+- Lado esquerdo: lista de arquivos `.gcode`/`.gco`/`.nc` das pastas habilitadas (com rolagem própria) e um box “Gerar G-code (rápido)”.
+- Lado direito: controles, visualizador 3D (altura adaptativa), metadados e chips com estatísticas.
 - Topo: botões de Configurações (⚙️) e Gerar (chave inglesa).
 - Rodapé: status da impressora e botões de presets e HOME.
 
@@ -38,3 +38,13 @@ Gerar G-code (MD → G-code)
   - Fluxo avançado: ativa heurísticas de suavização/ajuste de fluxo.
   - Config da impressora (YAML): caminho ou conteúdo inline.
 - Ao concluir, o arquivo gerado é selecionado automaticamente na lista.
+
+Gerar G-code (rápido, na sidebar)
+- Na coluna esquerda, preencha os caminhos de Pontos (MD) e Segmentos (MD).
+- Marque/desmarque “Primeira camada apenas” e “Fluxo avançado”.
+- Clique em “Gerar”. O app usa a primeira pasta habilitada como destino e `output_name`/`printer_config` de `generator_defaults`.
+- Após gerar, a lista é atualizada e o arquivo fica selecionado automaticamente.
+
+Usabilidade em telas menores
+- A lista de G-code rola dentro do próprio menu esquerdo; o box rápido permanece visível.
+- O visualizador 3D ajusta a altura para evitar rolagem vertical da página.

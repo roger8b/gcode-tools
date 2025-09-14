@@ -37,6 +37,7 @@ Configuração local
 Visualização 3D
 - Travel em cinza; extrusão colorida por faixas de velocidade (mm/s).
 - WebGL: câmera com órbita (arraste), pan (Shift+arraste) e zoom (roda). Plotly permanece disponível como opção.
+- Altura do viewer é adaptativa à janela para evitar rolagem.
 
 Integração com Klipper (Moonraker)
 - Upload: `/server/files/upload` (root `gcodes`).
@@ -47,8 +48,12 @@ Integração com Klipper (Moonraker)
 
 Geração de G-code (MD → G-code)
 - Endpoint: `POST /api/generator` e modal “Gerar G-code”.
-- Entradas: `points_md`, `segments_md` (conteúdo inline ou caminho), `printer_config` (YAML inline ou caminho), `target_folder`, `output_name`, `first_layer_only`, `advanced_flow`.
+- Entradas: `points_md`, `segments_md` (caminhos de arquivo MD existentes), `printer_config` (YAML inline ou caminho), `target_folder`, `output_name`, `first_layer_only`, `advanced_flow`.
 - Saída: metadados do arquivo gerado e seleção automática na UI.
+
+Gerar (rápido) na sidebar
+- Na coluna esquerda, informe os caminhos de Pontos/Segmentos (MD) e ajuste “Primeira camada apenas” e “Fluxo avançado”.
+- Usa a primeira pasta habilitada como destino e `output_name`/`printer_config` de `generator_defaults`.
 
 Documentação
 - Consulte a pasta `docs/` para guias detalhados:
