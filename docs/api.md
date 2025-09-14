@@ -6,7 +6,6 @@ Base: `http://127.0.0.1:8000`
 HTML
 - `GET /` — página principal (UI).
 - `GET /config_popup` — modal de Configurações.
-- `GET /generator_popup` — modal de Geração.
 
 Configuração
 - `GET /api/config` — retorna configuração atual.

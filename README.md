@@ -24,7 +24,7 @@ Uso rápido
 - Selecione uma pasta de G-code em Configurações (⚙️) e salve.
 - Escolha um arquivo na lista esquerda para visualizar em 3D.
 - Use os botões Upload/Imprimir para enviar via Moonraker (configure URL/API Key nas Configurações).
-- Para gerar G-code a partir de MD: clique na chave inglesa (Gerar), preencha pontos/segmentos e o destino, e clique em Gerar.
+- Para gerar G-code a partir de MD: use o box “Gerar G-code (rápido)” na coluna esquerda.
 
 Configuração local
 - Arquivo `./.gcode-tools.json` na raiz do projeto. Campos principais:

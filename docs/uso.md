@@ -30,14 +30,10 @@ Envio/Impressão (Moonraker)
 - HOME: envia a macro definida em Configurações (ex.: `HOME`).
 
 Gerar G-code (MD → G-code)
-- Abra o modal (chave inglesa) e forneça:
-  - Pontos (MD) e Segmentos (MD): caminho de arquivo no sistema.
-  - Pasta de destino: deve estar habilitada nas Configurações.
-  - Nome do arquivo de saída (.gcode).
-  - Primeira camada apenas: limita a geração à primeira camada.
-  - Fluxo avançado: ativa heurísticas de suavização/ajuste de fluxo.
-  - Config da impressora (YAML): caminho ou conteúdo inline.
-- Ao concluir, o arquivo gerado é selecionado automaticamente na lista.
+- Configure os defaults do Gerador nas Configurações (⚙️) se desejar.
+- Use o box “Gerar G-code (rápido)” na coluna esquerda para informar Pontos/Segmentos (MD) e as flags desejadas.
+- O app usa a primeira pasta habilitada como destino e `output_name`/`printer_config` de `generator_defaults`.
+- Após gerar, o arquivo é selecionado automaticamente na lista.
 
 Gerar G-code (rápido, na sidebar)
 - Na coluna esquerda, preencha os caminhos de Pontos (MD) e Segmentos (MD).
