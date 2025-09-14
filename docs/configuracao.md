@@ -36,6 +36,10 @@ Exemplo
 }
 ```
 
+Menu de Configurações (unificado)
+- A janela de configurações reúne Visualização (renderer), Klipper, Diretórios, Ajustes (HOME e presets) e agora os defaults do Gerador.
+- Um único botão Salvar persiste tudo em `.gcode-tools.json`.
+
 Renderizador
 - O app suporta dois renderizadores no visualizador 3D:
   - `webgl` (padrão): alto desempenho, câmera com órbita/pan/zoom.
@@ -48,6 +52,5 @@ Moonraker (Klipper)
 - `home_macro` define o comando enviado pelo botão “Origem”.
 
 Generator Defaults
-- Padrões usados para pré-preencher o modal “Gerar G-code”.
-- Você pode apontar para arquivos `.md`/`.yaml` existentes ou colar conteúdo inline ao gerar.
-
+- Padrões usados para pré-preencher o modal “Gerar G-code” e o gerador rápido da sidebar.
+- Campos: `points_md`, `segments_md` (caminhos), `printer_config` (caminho ou YAML inline), `output_name`, `first_layer_only`, `advanced_flow`.
