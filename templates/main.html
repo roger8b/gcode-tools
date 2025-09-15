@@ -531,11 +531,10 @@
       window.renderPrinterControls = renderPrinterControls;
 
       // Footer: status da impressora
-      async function refreshPrinterStatus(){
+      function applyPrinterStatus(s){
         const dot = document.getElementById('printerStatusDot');
         const txt = document.getElementById('printerStatusText');
         try {
-          const s = await fetchJSON('/api/status');
           if (!s.configured) {
             dot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-slate-400';
             txt.textContent = 'Status: configurar Moonraker';
@@ -601,6 +600,15 @@
           setStartCancelMode('start');
           // Reset Enviar
           (function(){ const b=document.getElementById('btnSend'); if (!b) return; b.dataset.mode='upload'; b.className = 'bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-4 rounded-lg flex items-center min-w-[160px] justify-center'; b.innerHTML = '<span class="material-icons mr-2 text-[20px]">file_upload</span>Enviar'; })();
+        }
+      }
+
+      async function refreshPrinterStatus(){
+        try {
+          const s = await fetchJSON('/api/status');
+          applyPrinterStatus(s);
+        } catch (e) {
+          applyPrinterStatus({ configured:true, online:false });
         }
       }
       // Start/Cancel/Resume button behavior
@@ -836,7 +844,30 @@
       loadFiles();
       renderPrinterControls();
       setupQuickGenerator();
-      setInterval(refreshPrinterStatus, 2000);
+      let __statusTimer = null;
+      function setupStatusStream(){
+        try {
+          const proto = (location.protocol === 'https:') ? 'wss' : 'ws';
+          const ws = new WebSocket(`${proto}://${location.host}/ws/status`);
+          ws.onopen = ()=>{
+            if (__statusTimer) { clearInterval(__statusTimer); __statusTimer=null; }
+          };
+          ws.onmessage = (ev)=>{
+            try { const s = JSON.parse(ev.data); applyPrinterStatus(s); } catch(_){ }
+          };
+          ws.onclose = ()=>{
+            if (!__statusTimer) __statusTimer = setInterval(refreshPrinterStatus, 2000);
+            // try reconnect later
+            setTimeout(setupStatusStream, 4000);
+          };
+          ws.onerror = ()=>{ try { ws.close(); } catch(_){ } };
+        } catch (e) {
+          if (!__statusTimer) __statusTimer = setInterval(refreshPrinterStatus, 2000);
+        }
+      }
+      // start WS stream with polling fallback
+      setupStatusStream();
+      if (!__statusTimer) __statusTimer = setInterval(refreshPrinterStatus, 2000);
       refreshPrinterStatus();
       window.addEventListener('resize', ()=>{ layoutSidebar(); }, { passive:true });
       // Expose renderCurrent for settings modal callbacks

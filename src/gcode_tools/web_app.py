@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import List, Tuple
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -545,6 +545,10 @@ async def api_keepwarm(request: Request):
 
 @app.get("/api/status")
 def api_status():
+    return _build_status_payload()
+
+
+def _build_status_payload() -> dict:
     cfg = load_config()
     if not cfg.klipper_url:
         return {"configured": False, "online": False}
@@ -555,7 +559,6 @@ def api_status():
         bed = st.get('heater_bed') or {}
         disp = st.get('display_status') or {}
         filename = (st.get('print_stats') or {}).get('filename')
-        # Derive progress and ETA
         progress = disp.get('progress')
         try:
             progress = float(progress) if progress is not None else None
@@ -568,7 +571,6 @@ def api_status():
             pr_dur = None
         eta = None
         if ps == 'printing' and progress is not None and progress > 0 and pr_dur is not None and pr_dur > 2:
-            # Simple projection: t_left = t_spent * (1/progress - 1)
             try:
                 eta = int(max(0, pr_dur * (1.0 / progress - 1.0)))
             except Exception:
@@ -591,6 +593,24 @@ def api_status():
         }
     except MoonrakerError:
         return {"configured": True, "online": False}
+
+
+@app.websocket("/ws/status")
+async def ws_status(ws: WebSocket):
+    await ws.accept()
+    try:
+        import asyncio, json as _json
+        while True:
+            payload = _build_status_payload()
+            await ws.send_text(_json.dumps(payload))
+            await asyncio.sleep(1.0)
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        try:
+            await ws.close()
+        except Exception:
+            pass
 
 
 @app.post("/api/print/cancel")
