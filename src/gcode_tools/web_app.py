@@ -613,6 +613,7 @@ class MoonrakerRelay:
         self.last_status: Optional[dict] = None
         self._task: Optional[asyncio.Task] = None
         self._lock = asyncio.Lock()
+        self._raw_status: dict = {}
 
     def start(self):
         if self._task is None or self._task.done():
@@ -699,7 +700,7 @@ class MoonrakerRelay:
                     while True:
                         msg = await mws.recv()
                         data = _json.loads(msg)
-                        payload = self._map_status_from_moonraker(data)
+                        payload = self._map_and_merge_status(data)
                         if payload is not None:
                             self.last_status = payload
                             await self._broadcast(payload)
@@ -711,8 +712,16 @@ class MoonrakerRelay:
                 await self._broadcast(payload)
                 await asyncio.sleep(3.0)
 
-    def _map_status_from_moonraker(self, data: dict) -> Optional[dict]:
-        # Handle initial result from subscribe and subsequent notify updates
+    def _merge_status(self, base: dict, delta: dict) -> dict:
+        for k, v in delta.items():
+            if isinstance(v, dict):
+                base[k] = self._merge_status(base.get(k, {}) if isinstance(base.get(k), dict) else {}, v)
+            else:
+                base[k] = v
+        return base
+
+    def _map_and_merge_status(self, data: dict) -> Optional[dict]:
+        # Handle initial result from subscribe and subsequent notify updates, merging deltas
         try:
             status = None
             if data.get("result") and isinstance(data["result"], dict):
@@ -723,12 +732,15 @@ class MoonrakerRelay:
                     status = params[0]
             if not status:
                 return None
-            ps = (status.get("print_stats") or {}).get("state") or "unknown"
-            disp = status.get("display_status") or {}
-            extr = status.get("extruder") or {}
-            bed = status.get("heater_bed") or {}
-            fn = (status.get("print_stats") or {}).get("filename")
-            pr_dur = (status.get("print_stats") or {}).get("print_duration")
+            # Merge with accumulated raw status to avoid nulls on partial updates
+            self._raw_status = self._merge_status(self._raw_status, status)
+            snap = self._raw_status
+            ps = (snap.get("print_stats") or {}).get("state") or "unknown"
+            disp = snap.get("display_status") or {}
+            extr = snap.get("extruder") or {}
+            bed = snap.get("heater_bed") or {}
+            fn = (snap.get("print_stats") or {}).get("filename")
+            pr_dur = (snap.get("print_stats") or {}).get("print_duration")
             try:
                 pr_dur = float(pr_dur) if pr_dur is not None else None
             except Exception:
