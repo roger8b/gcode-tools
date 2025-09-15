@@ -4,7 +4,7 @@ Uso da Interface
 Layout
 - Lado esquerdo: lista de arquivos `.gcode`/`.gco`/`.nc` das pastas habilitadas (com rolagem própria) e um box “Gerar G-code (rápido)”.
 - Lado direito: controles, visualizador 3D (altura adaptativa), metadados e chips com estatísticas.
-- Topo: botões de Configurações (⚙️) e Gerar (chave inglesa).
+ - Topo: botão de Configurações (⚙️).
 - Rodapé: status da impressora e botões de presets e HOME.
 
 Visualizador 3D
