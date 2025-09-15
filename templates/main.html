@@ -125,6 +125,7 @@
           <div id="printerStatus" class="flex items-center gap-2">
             <span id="printerStatusDot" class="inline-block w-2.5 h-2.5 rounded-full bg-slate-400"></span>
             <span id="printerStatusText">Status: —</span>
+            <span id="statusMode" class="ml-2 text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Polling</span>
           </div>
           <div>Ajustes da impressora:</div>
         </div>
@@ -534,6 +535,8 @@
       function applyPrinterStatus(s){
         const dot = document.getElementById('printerStatusDot');
         const txt = document.getElementById('printerStatusText');
+        // lightweight guard
+        if (!dot || !txt) return;
         try {
           if (!s.configured) {
             dot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-slate-400';
@@ -850,17 +853,21 @@
           const proto = (location.protocol === 'https:') ? 'wss' : 'ws';
           const ws = new WebSocket(`${proto}://${location.host}/ws/status`);
           ws.onopen = ()=>{
+            try { document.getElementById('statusMode').textContent = 'Live (WS)'; document.getElementById('statusMode').className='ml-2 text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800'; } catch(_){ }
+            console.debug('[WS] connected');
             if (__statusTimer) { clearInterval(__statusTimer); __statusTimer=null; }
           };
           ws.onmessage = (ev)=>{
             try { const s = JSON.parse(ev.data); applyPrinterStatus(s); } catch(_){ }
           };
           ws.onclose = ()=>{
+            try { document.getElementById('statusMode').textContent = 'Polling'; document.getElementById('statusMode').className='ml-2 text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700'; } catch(_){ }
+            console.debug('[WS] closed; falling back to polling');
             if (!__statusTimer) __statusTimer = setInterval(refreshPrinterStatus, 2000);
             // try reconnect later
             setTimeout(setupStatusStream, 4000);
           };
-          ws.onerror = ()=>{ try { ws.close(); } catch(_){ } };
+          ws.onerror = ()=>{ console.debug('[WS] error'); try { ws.close(); } catch(_){ } };
         } catch (e) {
           if (!__statusTimer) __statusTimer = setInterval(refreshPrinterStatus, 2000);
         }
