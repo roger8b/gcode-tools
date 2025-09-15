@@ -79,11 +79,7 @@ def config_popup(request: Request):
     return tpl.render()
 
 
-@app.get("/webgl_poc", response_class=HTMLResponse)
-def webgl_poc(request: Request):
-    """Página isolada de POC com WebGL puro para renderizar segmentos."""
-    tpl = env.get_template("webgl_poc.html")
-    return tpl.render()
+# (webgl_poc removed — production viewer is integrated in main UI)
 
 
 # (generator_popup removed — generation now handled via sidebar UI only)
