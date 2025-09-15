@@ -25,6 +25,9 @@ from .generator.pipeline import run_generator_pipeline
 import asyncio
 import json as _json
 from typing import Optional, Set
+import logging
+
+logger = logging.getLogger("gcode_tools.wsrelay")
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -663,7 +666,9 @@ class MoonrakerRelay:
                 ws_ssl = None
             elif url.startswith("https://"):
                 ws_uri = url.replace("https://", "wss://") + "/websocket"
-                ws_ssl = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                # POC: aceitar certificados self-signed sem verificação para ambientes LAN
+                # Para produção, troque por um contexto com CA válida.
+                ws_ssl = ssl._create_unverified_context()
             else:
                 # Assume ws:// provided
                 ws_uri = url + "/websocket"
@@ -672,6 +677,7 @@ class MoonrakerRelay:
             if cfg.klipper_api_key:
                 headers["X-Api-Key"] = cfg.klipper_api_key
             try:
+                logger.info(f"[relay] Connecting to Moonraker WS: {ws_uri}")
                 async with websockets.connect(ws_uri, extra_headers=headers, ssl=ws_ssl, ping_interval=20, ping_timeout=20) as mws:
                     # Subscribe to objects
                     sub = {
@@ -688,6 +694,7 @@ class MoonrakerRelay:
                         "id": 1,
                     }
                     await mws.send(_json.dumps(sub))
+                    logger.info("[relay] Subscribed to objects (print_stats, display_status, extruder, heater_bed)")
                     while True:
                         msg = await mws.recv()
                         data = _json.loads(msg)
@@ -695,8 +702,9 @@ class MoonrakerRelay:
                         if payload is not None:
                             self.last_status = payload
                             await self._broadcast(payload)
-            except Exception:
+            except Exception as e:
                 # On error, mark offline and retry
+                logger.warning(f"[relay] Moonraker WS error: {e}")
                 payload = {"configured": True, "online": False}
                 self.last_status = payload
                 await self._broadcast(payload)
