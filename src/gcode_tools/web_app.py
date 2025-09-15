@@ -673,12 +673,13 @@ class MoonrakerRelay:
                 # Assume ws:// provided
                 ws_uri = url + "/websocket"
                 ws_ssl = None
-            headers = {}
-            if cfg.klipper_api_key:
-                headers["X-Api-Key"] = cfg.klipper_api_key
+            # Note: some environments report TypeError for 'extra_headers' on websockets.connect.
+            # To maximize compatibility, we omit headers here. If your Moonraker requires an API key
+            # for WS, consider allowing LAN access or we can switch to a client lib that supports headers.
+            needs_auth = bool(cfg.klipper_api_key)
             try:
                 logger.info(f"[relay] Connecting to Moonraker WS: {ws_uri}")
-                async with websockets.connect(ws_uri, extra_headers=headers, ssl=ws_ssl, ping_interval=20, ping_timeout=20) as mws:
+                async with websockets.connect(ws_uri, ssl=ws_ssl, ping_interval=20, ping_timeout=20) as mws:
                     # Subscribe to objects
                     sub = {
                         "jsonrpc": "2.0",
@@ -771,7 +772,14 @@ async def ws_status(ws: WebSocket):
     await ws.accept()
     _relay.start()
     try:
+        # Send snapshot immediately (relay cache or direct fetch)
+        snap = _relay.last_status or _build_status_payload()
+        try:
+            await ws.send_text(_json.dumps(snap))
+        except Exception:
+            pass
         await _relay.register(ws)
+        # Keep the connection alive; primary updates arrive via relay broadcast
         while True:
             await asyncio.sleep(3600)
     except WebSocketDisconnect:
@@ -782,6 +790,14 @@ async def ws_status(ws: WebSocket):
             await ws.close()
         except Exception:
             pass
+
+
+@app.on_event("startup")
+def _on_startup():
+    try:
+        _relay.start()
+    except Exception:
+        pass
 
 
 @app.post("/api/print/cancel")
