@@ -22,6 +22,9 @@ from .moonraker_client import (
     MoonrakerError,
 )
 from .generator.pipeline import run_generator_pipeline
+import asyncio
+import json as _json
+from typing import Optional, Set
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -545,6 +548,12 @@ async def api_keepwarm(request: Request):
 
 @app.get("/api/status")
 def api_status():
+    # Prefer cached status from relay if available
+    try:
+        if _relay.last_status is not None:
+            return _relay.last_status
+    except Exception:
+        pass
     return _build_status_payload()
 
 
@@ -595,19 +604,173 @@ def _build_status_payload() -> dict:
         return {"configured": True, "online": False}
 
 
+class MoonrakerRelay:
+    def __init__(self):
+        self.clients: Set[WebSocket] = set()
+        self.last_status: Optional[dict] = None
+        self._task: Optional[asyncio.Task] = None
+        self._lock = asyncio.Lock()
+
+    def start(self):
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(self._run())
+
+    async def register(self, ws: WebSocket):
+        async with self._lock:
+            self.clients.add(ws)
+            # Send last snapshot if available
+            if self.last_status is not None:
+                try:
+                    await ws.send_text(_json.dumps(self.last_status))
+                except Exception:
+                    pass
+
+    async def unregister(self, ws: WebSocket):
+        async with self._lock:
+            if ws in self.clients:
+                self.clients.remove(ws)
+
+    async def _broadcast(self, payload: dict):
+        stale = []
+        for c in list(self.clients):
+            try:
+                await c.send_text(_json.dumps(payload))
+            except Exception:
+                stale.append(c)
+        if stale:
+            async with self._lock:
+                for c in stale:
+                    if c in self.clients:
+                        self.clients.remove(c)
+
+    async def _run(self):
+        # Lazy import to avoid hard dependency if unused
+        import websockets
+        import ssl
+        while True:
+            cfg = load_config()
+            if not cfg.klipper_url:
+                # No config; broadcast offline
+                payload = {"configured": False, "online": False}
+                self.last_status = payload
+                await self._broadcast(payload)
+                await asyncio.sleep(2.0)
+                continue
+            # Build WS URI
+            url = str(cfg.klipper_url)
+            if url.startswith("http://"):
+                ws_uri = url.replace("http://", "ws://") + "/websocket"
+                ws_ssl = None
+            elif url.startswith("https://"):
+                ws_uri = url.replace("https://", "wss://") + "/websocket"
+                ws_ssl = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            else:
+                # Assume ws:// provided
+                ws_uri = url + "/websocket"
+                ws_ssl = None
+            headers = {}
+            if cfg.klipper_api_key:
+                headers["X-Api-Key"] = cfg.klipper_api_key
+            try:
+                async with websockets.connect(ws_uri, extra_headers=headers, ssl=ws_ssl, ping_interval=20, ping_timeout=20) as mws:
+                    # Subscribe to objects
+                    sub = {
+                        "jsonrpc": "2.0",
+                        "method": "printer.objects.subscribe",
+                        "params": {
+                            "objects": {
+                                "print_stats": None,
+                                "display_status": None,
+                                "extruder": None,
+                                "heater_bed": None,
+                            }
+                        },
+                        "id": 1,
+                    }
+                    await mws.send(_json.dumps(sub))
+                    while True:
+                        msg = await mws.recv()
+                        data = _json.loads(msg)
+                        payload = self._map_status_from_moonraker(data)
+                        if payload is not None:
+                            self.last_status = payload
+                            await self._broadcast(payload)
+            except Exception:
+                # On error, mark offline and retry
+                payload = {"configured": True, "online": False}
+                self.last_status = payload
+                await self._broadcast(payload)
+                await asyncio.sleep(3.0)
+
+    def _map_status_from_moonraker(self, data: dict) -> Optional[dict]:
+        # Handle initial result from subscribe and subsequent notify updates
+        try:
+            status = None
+            if data.get("result") and isinstance(data["result"], dict):
+                status = data["result"].get("status")
+            elif data.get("method") == "notify_status_update":
+                params = data.get("params") or []
+                if params:
+                    status = params[0]
+            if not status:
+                return None
+            ps = (status.get("print_stats") or {}).get("state") or "unknown"
+            disp = status.get("display_status") or {}
+            extr = status.get("extruder") or {}
+            bed = status.get("heater_bed") or {}
+            fn = (status.get("print_stats") or {}).get("filename")
+            pr_dur = (status.get("print_stats") or {}).get("print_duration")
+            try:
+                pr_dur = float(pr_dur) if pr_dur is not None else None
+            except Exception:
+                pr_dur = None
+            progress = disp.get("progress")
+            try:
+                progress = float(progress) if progress is not None else None
+            except Exception:
+                progress = None
+            eta = None
+            if ps == "printing" and progress is not None and progress > 0 and pr_dur is not None and pr_dur > 2:
+                try:
+                    eta = int(max(0, pr_dur * (1.0 / progress - 1.0)))
+                except Exception:
+                    eta = None
+            def _num(v):
+                try:
+                    return float(v)
+                except Exception:
+                    return None
+            return {
+                "configured": True,
+                "online": True,
+                "state": ps,
+                "filename": fn,
+                "progress": progress,
+                "duration_seconds": int(pr_dur) if isinstance(pr_dur, float) else None,
+                "eta_seconds": eta,
+                "tool": {"actual": _num(extr.get("temperature")), "target": _num(extr.get("target"))},
+                "bed": {"actual": _num(bed.get("temperature")), "target": _num(bed.get("target"))},
+            }
+        except Exception:
+            return None
+
+
+_relay = MoonrakerRelay()
+
+
 @app.websocket("/ws/status")
 async def ws_status(ws: WebSocket):
     await ws.accept()
+    _relay.start()
     try:
-        import asyncio, json as _json
+        await _relay.register(ws)
         while True:
-            payload = _build_status_payload()
-            await ws.send_text(_json.dumps(payload))
-            await asyncio.sleep(1.0)
+            await asyncio.sleep(3600)
     except WebSocketDisconnect:
-        pass
+        await _relay.unregister(ws)
     except Exception:
         try:
+            await _relay.unregister(ws)
             await ws.close()
         except Exception:
             pass
