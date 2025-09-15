@@ -514,11 +514,11 @@
           </div>`;
         cont.appendChild(kwPanel);
 
-        let kwTimer = null;
-        async function refreshKWButton(){
+        // Keep Warm UI update driven by WS status and local tick (sem polling)
+        let kwTick = null;
+        function updateKeepWarmButton(st){
           try {
-            const st = await fetchJSON('/api/keepwarm');
-            if (st.active) {
+            if (st && st.active){
               const sec = Math.max(0, st.seconds_left || 0);
               const mm = String(Math.floor(sec/60)).padStart(2,'0');
               const ss = String(sec%60).padStart(2,'0');
@@ -528,17 +528,24 @@
               btnKW.className = 'bg-amber-600 hover:bg-amber-700 text-white font-medium px-3 py-1.5 rounded-lg flex items-center text-sm';
               btnKW.innerHTML = '<span class="material-icons mr-1 text-[18px]">schedule</span>Manter aquecido';
             }
-          } catch (e) { console.error(e); }
+          } catch(_){}
+        }
+        function startKwTick(){
+          if (kwTick) clearInterval(kwTick);
+          kwTick = setInterval(()=>{
+            if (!window.__kwStatus || !window.__kwStatus.active) { clearInterval(kwTick); kwTick=null; return; }
+            if (typeof window.__kwStatus.seconds_left === 'number'){ window.__kwStatus.seconds_left = Math.max(0, window.__kwStatus.seconds_left - 1); updateKeepWarmButton(window.__kwStatus); }
+          }, 1000);
         }
         async function startKW(){
           if (!(await ensureKlipperOrOpen())) return;
           const p = presets[0] || {tool:220, bed:60};
           const payload = { enable:true, minutes:30, tool: p.tool ?? null, bed: p.bed ?? null };
           await fetchJSON('/api/keepwarm', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
-          if (kwTimer) clearInterval(kwTimer);
-          kwTimer = setInterval(refreshKWButton, 1000);
+          window.__kwStatus = { active:true, seconds_left: 30*60, tool: payload.tool, bed: payload.bed };
+          startKwTick();
           showToast('Manter aquecido iniciado por 30min', 'success');
-          await refreshKWButton();
+          updateKeepWarmButton(window.__kwStatus);
         }
         async function startKWWithValues(){
           if (!(await ensureKlipperOrOpen())) return;
@@ -548,21 +555,22 @@
           const minutes = Math.max(1, Number(minV||30));
           const payload = { enable:true, minutes, tool: toolV?Number(toolV):null, bed: bedV?Number(bedV):null };
           await fetchJSON('/api/keepwarm', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
-          if (kwTimer) clearInterval(kwTimer);
-          kwTimer = setInterval(refreshKWButton, 1000);
+          window.__kwStatus = { active:true, seconds_left: minutes*60, tool: payload.tool, bed: payload.bed };
+          startKwTick();
           showToast(`Manter aquecido por ${minutes}min`, 'success');
-          await refreshKWButton();
+          updateKeepWarmButton(window.__kwStatus);
         }
         async function stopKW(){
           await fetchJSON('/api/keepwarm', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ enable:false })});
-          if (kwTimer) { clearInterval(kwTimer); kwTimer = null; }
+          if (kwTick) { clearInterval(kwTick); kwTick = null; }
+          window.__kwStatus = { active:false };
           showToast('Manter aquecido desligado', 'info');
-          await refreshKWButton();
+          updateKeepWarmButton(window.__kwStatus);
         }
         btnKW.addEventListener('click', async ()=>{
           try {
-            const st = await fetchJSON('/api/keepwarm');
-            if (st.active) await stopKW(); else await startKW();
+            const st = window.__kwStatus;
+            if (st && st.active) await stopKW(); else await startKW();
           } catch(e){ console.error(e); }
         });
         btnKWCfg.addEventListener('click', ()=>{
@@ -583,9 +591,8 @@
         document.getElementById('btnKWApply').addEventListener('click', startKWWithValues);
         document.getElementById('btnKWStop').addEventListener('click', stopKW);
         // Initialize button state
-        if (kwTimer) clearInterval(kwTimer);
-        kwTimer = setInterval(refreshKWButton, 1000);
-        await refreshKWButton();
+        // Inicializa rótulo com estado inativo; será atualizado por WS
+        updateKeepWarmButton({ active:false });
       }
       window.renderPrinterControls = renderPrinterControls;
 
@@ -596,6 +603,14 @@
         // lightweight guard
         if (!dot || !txt) return;
         try {
+          // Keep Warm via WS
+          if (s && s.keepwarm) {
+            window.__kwStatus = s.keepwarm;
+            updateKeepWarmButton(window.__kwStatus);
+            if (window.__kwStatus.active) {
+              try { if (!window.kwTick) { /* no-op; start by startKwTick when user triggers */ } } catch(_){}
+            }
+          }
           if (!s.configured) {
             dot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-slate-400';
             txt.textContent = 'Status: configurar Moonraker';

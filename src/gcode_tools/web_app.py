@@ -602,9 +602,10 @@ def _build_status_payload() -> dict:
             "eta_seconds": eta,
             "tool": {"actual": _num(extr.get('temperature')), "target": _num(extr.get('target'))},
             "bed": {"actual": _num(bed.get('temperature')), "target": _num(bed.get('target'))},
+            "keepwarm": _keepwarm.status(),
         }
     except MoonrakerError:
-        return {"configured": True, "online": False}
+        return {"configured": True, "online": False, "keepwarm": _keepwarm.status()}
 
 
 class MoonrakerRelay:
@@ -707,7 +708,7 @@ class MoonrakerRelay:
             except Exception as e:
                 # On error, mark offline and retry
                 logger.warning(f"[relay] Moonraker WS error: {e}")
-                payload = {"configured": True, "online": False}
+                payload = {"configured": True, "online": False, "keepwarm": _keepwarm.status()}
                 self.last_status = payload
                 await self._broadcast(payload)
                 await asyncio.sleep(3.0)
@@ -771,6 +772,7 @@ class MoonrakerRelay:
                 "eta_seconds": eta,
                 "tool": {"actual": _num(extr.get("temperature")), "target": _num(extr.get("target"))},
                 "bed": {"actual": _num(bed.get("temperature")), "target": _num(bed.get("target"))},
+                "keepwarm": _keepwarm.status(),
             }
         except Exception:
             return None
