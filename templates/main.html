@@ -479,12 +479,40 @@
         });
         cont.appendChild(btnHome);
 
-        // Keep Warm control
+        // Keep Warm control (com painel de ajustes)
+        const kwWrap = document.createElement('div');
+        kwWrap.className = 'flex items-center gap-2';
         const btnKW = document.createElement('button');
         btnKW.id = 'btnKeepWarm';
         btnKW.className = 'bg-amber-600 hover:bg-amber-700 text-white font-medium px-3 py-1.5 rounded-lg flex items-center text-sm';
         btnKW.innerHTML = '<span class="material-icons mr-1 text-[18px]">schedule</span>Manter aquecido';
-        cont.appendChild(btnKW);
+        const btnKWCfg = document.createElement('button');
+        btnKWCfg.className = 'bg-slate-200 hover:bg-slate-300 text-slate-800 font-medium px-2 py-1.5 rounded-lg flex items-center text-sm';
+        btnKWCfg.innerHTML = '<span class="material-icons text-[18px]">tune</span>';
+        kwWrap.append(btnKW, btnKWCfg);
+        cont.appendChild(kwWrap);
+        // Painel
+        const kwPanel = document.createElement('div');
+        kwPanel.id = 'kwPanel';
+        kwPanel.className = 'mt-2 p-2 rounded-lg border border-amber-200 bg-amber-50 hidden';
+        kwPanel.innerHTML = `
+          <div class="flex flex-wrap items-end gap-2">
+            <label>
+              <div class="text-xs text-slate-700 mb-1">Bico (°C)</div>
+              <input id="inpKWTool" type="number" class="form-input w-24" placeholder="220" />
+            </label>
+            <label>
+              <div class="text-xs text-slate-700 mb-1">Mesa (°C)</div>
+              <input id="inpKWBed" type="number" class="form-input w-24" placeholder="60" />
+            </label>
+            <label>
+              <div class="text-xs text-slate-700 mb-1">Minutos</div>
+              <input id="inpKWMinutes" type="number" class="form-input w-24" placeholder="30" value="30" />
+            </label>
+            <button id="btnKWApply" class="bg-amber-600 hover:bg-amber-700 text-white font-medium px-3 py-1.5 rounded-lg flex items-center text-sm"><span class="material-icons mr-1 text-[18px]">play_arrow</span>Aplicar</button>
+            <button id="btnKWStop" class="bg-slate-600 hover:bg-slate-700 text-white font-medium px-3 py-1.5 rounded-lg flex items-center text-sm"><span class="material-icons mr-1 text-[18px]">stop_circle</span>Parar</button>
+          </div>`;
+        cont.appendChild(kwPanel);
 
         let kwTimer = null;
         async function refreshKWButton(){
@@ -512,6 +540,19 @@
           showToast('Manter aquecido iniciado por 30min', 'success');
           await refreshKWButton();
         }
+        async function startKWWithValues(){
+          if (!(await ensureKlipperOrOpen())) return;
+          const toolV = document.getElementById('inpKWTool').value.trim();
+          const bedV  = document.getElementById('inpKWBed').value.trim();
+          const minV  = document.getElementById('inpKWMinutes').value.trim();
+          const minutes = Math.max(1, Number(minV||30));
+          const payload = { enable:true, minutes, tool: toolV?Number(toolV):null, bed: bedV?Number(bedV):null };
+          await fetchJSON('/api/keepwarm', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+          if (kwTimer) clearInterval(kwTimer);
+          kwTimer = setInterval(refreshKWButton, 1000);
+          showToast(`Manter aquecido por ${minutes}min`, 'success');
+          await refreshKWButton();
+        }
         async function stopKW(){
           await fetchJSON('/api/keepwarm', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ enable:false })});
           if (kwTimer) { clearInterval(kwTimer); kwTimer = null; }
@@ -524,6 +565,23 @@
             if (st.active) await stopKW(); else await startKW();
           } catch(e){ console.error(e); }
         });
+        btnKWCfg.addEventListener('click', ()=>{
+          kwPanel.classList.toggle('hidden');
+          if (!kwPanel.classList.contains('hidden')){
+            // Preencher defaults do painel
+            (async()=>{
+              try {
+                const st = await fetchJSON('/api/keepwarm');
+                const cfg = await fetchJSON('/api/config');
+                const p = (cfg.presets && cfg.presets[0]) ? cfg.presets[0] : { tool:220, bed:60 };
+                document.getElementById('inpKWTool').value = (st.tool!=null? st.tool : (p.tool||''));
+                document.getElementById('inpKWBed').value  = (st.bed!=null? st.bed : (p.bed||''));
+              } catch(_){}
+            })();
+          }
+        });
+        document.getElementById('btnKWApply').addEventListener('click', startKWWithValues);
+        document.getElementById('btnKWStop').addEventListener('click', stopKW);
         // Initialize button state
         if (kwTimer) clearInterval(kwTimer);
         kwTimer = setInterval(refreshKWButton, 1000);
